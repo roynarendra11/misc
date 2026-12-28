@@ -1,0 +1,1906 @@
+1          /* cap input rows for the captured run */
+2          options obs=100;
+NOTE: Option OBS changed to 100.
+3
+4
+5          options symbolgen mprint;
+6
+7          %let dep = QoQ;
+8
+9          /* Input_data.csv inlined so the script runs without the original file path */
+10         data WORK.data;
+11           infile datalines dsd truncover;
+12           input QoQ DJIA_QLG_LAG0 SP500_QLG_LAG0 US_GDP_N_QLG_LAG0 US_TYLD10Y_QCH_LAG0 GL_VIXA_QCH_LAG0;
+13           datalines;
+60         ;
+61         run;
+
+NOTE: The data set WORK.DATA has 46 observations and 6 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+62
+63         PROC CONTENTS DATA=WORK.data(drop = QoQ) out=var_names(keep = name) noprint; RUN;
+NOTE: The data set WORK.VAR_NAMES has 5 observations and 1 variables.
+NOTE: PROCEDURE CONTENTS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+64
+65         data var_names;
+66         set var_names;
+67         s_no = _n_;
+68         run;
+
+NOTE: There were 5 observations read from the data set WORK.VAR_NAMES.
+NOTE: The data set WORK.VAR_NAMES has 5 observations and 2 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+69
+70         %macro combination(n);
+71
+72         	proc sql;
+73         	create table Var_Comb&n. as
+74         	select
+75         	a1_.*
+76
+77         	%do i = 2 %to &n.;
+78         		%put flag1;
+79         		, a&i._.*
+80         	%end;
+81
+82         	from var_names(rename = (name = name1 s_no = s_no1)) as a1_
+83
+84         	%do i = 2 %to &n.;
+85
+86         		%let j = %sysevalf(&i.-1);
+87         		inner join var_names(rename = (name = name&i. s_no = s_no&i.)) as a&i._
+88         		on a&j._.s_no&j. < a&i._.s_no&i.
+89
+90         	%end;
+91         	;
+92         	quit;
+93
+94         	proc sort data = Var_comb&n.
+95         		out = combinations_&n.(drop =
+96
+97         		%do i = 1 %to &n.;
+98         			s_no&i.
+99         		%end;
+100        		); by
+101
+102        		%do i = 1 %to &n.;
+103        			s_no&i.
+104        		%end;
+105        	; run;
+106
+107        	data combinations_&n.;
+108        	set combinations_&n.;
+109        	str = (name1
+110        		%do i = 2 %to &n.;
+111        			||name&i.
+112        		%end;
+113        	);
+114        	run;
+115
+116        %mend;
+117
+118
+119        /* Creating template for storing model parameters */
+120
+121        %macro summDat(n);
+122        	data summary;
+123
+124        	format dependent $32.
+125
+126        	%do i = 1 %to &n.;
+127        	indep&i. $72.
+128        	%end;
+129
+130        	intercept_est best32.
+131
+132        	%do i = 1 %to &n.;
+133        	estimate&i. best32.
+134        	%end;
+135
+136        	%do i = 0 %to &n.;
+137        	tval&i. best32.
+138        	%end;
+139
+140        	%do i = 0 %to &n.;
+141        	probt&i. $32.
+142        	%end;
+143
+144        	%do i = 1 %to &n.;
+145        	vif&i. best32.
+146        	%end;
+147
+148        	rmse best32.
+149        	Rsq	best32.
+150        	adjRsq best32.
+151        	;
+152        	stop;
+153        	run;
+154
+155        %mend;
+156
+157
+158
+159
+160        %macro reg(var);
+161
+162
+163        	%let r = %sysfunc(countw(&var., ' '));
+164
+165
+166        	ods output FitStatistics = fitstat ParameterEstimates = parstat;
+167        	ods trace on;
+168        	proc reg data= data;
+169        		model &dep. = &var. / vif stb adjrsq rsquare rmse;
+170        	run;
+171        	ods trace off;
+172
+173
+174        	proc sql noprint;
+175        		select
+176        		estimate
+177        		,tvalue
+178        		,probt
+179        		,varianceInflation
+180        		into :estimates separated by ' '
+181        		, :tvals separated by ' '
+182        		, :probs separated by ' '
+183        		, :vifs separated by ' '
+184        		from parstat;
+185        	quit;
+186
+187        	%put &estimates. and &tvals. and &probs. and &vifs.;
+188
+189
+190        	proc sql noprint;
+191        		select
+192        		cvalue1
+193        		,cvalue2
+194        		into :rmse separated by ' '
+195        		, :rsq separated by ' '
+196        		from fitstat;
+197        	quit;
+198
+199        	%put &rmse. and &rsq.;
+200
+201
+202        	data dat;
+203
+204        		dependent = put("&dep.",$32.);
+205
+206        		intercept_est = input(scan("&estimates.",1,' '),best32.);
+207
+208        		%do i = 1 %to &r.;
+209
+210        			%let j = %sysevalf(&i.+1);
+211        			indep&i. = put(scan("&var.", &i.),$72.);
+212        			estimate&i. = input(scan("&estimates.",&j.,' '),best32.);
+213        			vif&i. = input(scan("&vifs.",&j.,' '),best32.);
+214
+215        		%end;
+216
+217
+218        		%do i = 1 %to &r.+1;
+219
+220        			%let h = %sysevalf(&i.-1);
+221        			tval&h. = input(scan("&tvals.",&i.,' '),best32.);
+222        			probt&h. = put(scan("&probs.",&i.,' '),$32.);
+223
+224        		%end;
+225
+226
+227        		rmse = input(scan("&rmse.",1,' '),best32.);
+228
+229        		Rsq = input(scan("&rsq.",1,' '),best32.);
+230        		AdjRsq = input(scan("&rsq.",2,' '),best32.);
+231
+232
+233        	run;
+234
+235        	data summary;
+236        		set summary dat;
+237        	run;
+238
+239        %mend;
+240
+241        %macro iter(nloop);
+242
+243        	%summDat(&nloop.);
+244
+245        	%do a = 2 %to &nloop.;
+246        		%combination(&a.);
+247
+248
+249        		data _NULL_;
+250        			if 0 then set combinations_&a. nobs=n;
+251        			call symputx('totalobs',n);
+252        			stop;
+253        		run;
+254
+255        		%put no. of observations = &totalobs;
+256
+257        		%do x = 1 %to &totalobs;
+258
+259        			data _null_;
+260        			set combinations_&a.;
+261        			if _n_ = &x. then call symput("comb", str);
+262        			run;
+263
+264        		%reg(&comb.);
+265
+266        		%end;
+267        	%end;
+268
+269        	%put &comb.;
+270
+271        %mend;
+272
+273
+274        /*
+275        If you wish to create a maximum combination of 4 put it in %iter call. It will automatically create
+276        the final summary dataset with all combination of variables i.e. 2, 3, and 4 */
+277
+278        %iter(2);
+SYMBOLGEN:  Macro variable NLOOP resolves to 2
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 0
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 0
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 2
+MPRINT(SUMMDAT):   data summary;
+MPRINT(SUMMDAT):   format dependent $32. indep1 $72. indep2 $72. intercept_est best32. estimate1 best32. estimate2 best32. tval0 best32. tval1 best32. tval2 best32. probt0 $32. probt1 $32. probt2 $32. vif1 best32. vif2 best32. rmse best32. Rsq best32. adjRsq best32. ;
+MPRINT(SUMMDAT):   stop;
+MPRINT(SUMMDAT):   run;
+NOTE: Variable dependent is uninitialized.
+NOTE: Variable indep1 is uninitialized.
+NOTE: Variable indep2 is uninitialized.
+NOTE: Variable intercept_est is uninitialized.
+NOTE: Variable estimate1 is uninitialized.
+NOTE: Variable estimate2 is uninitialized.
+NOTE: Variable tval0 is uninitialized.
+NOTE: Variable tval1 is uninitialized.
+NOTE: Variable tval2 is uninitialized.
+NOTE: Variable probt0 is uninitialized.
+NOTE: Variable probt1 is uninitialized.
+NOTE: Variable probt2 is uninitialized.
+NOTE: Variable vif1 is uninitialized.
+NOTE: Variable vif2 is uninitialized.
+NOTE: Variable rmse is uninitialized.
+NOTE: Variable Rsq is uninitialized.
+NOTE: Variable adjRsq is uninitialized.
+
+NOTE: The data set WORK.SUMMARY has 0 observations and 17 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+SYMBOLGEN:  Macro variable NLOOP resolves to 2
+SYMBOLGEN:  Macro variable NLOOP resolves to 2
+SYMBOLGEN:  Macro variable A resolves to 2
+SYMBOLGEN:  Macro variable A resolves to 2
+SYMBOLGEN:  Macro variable A resolves to 2
+SYMBOLGEN:  Macro variable A resolves to 2
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+flag1
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable J resolves to 1
+SYMBOLGEN:  Macro variable J resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+MPRINT(COMBINATION):   proc sql;
+SYMBOLGEN:  Macro variable N resolves to 2
+MPRINT(ITER):   ;
+MPRINT(COMBINATION):   create table Var_Comb2 as select a1_.* , a2_.* from var_names(rename = (name = name1 s_no = s_no1)) as a1_ inner join var_names(rename = (name = name2 s_no = s_no2)) as a2_ on a1_.s_no1 < a2_.s_no2 ;
+MPRINT(COMBINATION):   quit;
+NOTE: The execution of this query involves performing one or more Cartesian product joins that can not be optimized.
+NOTE: Table WORK.VAR_COMB2 created, with 10 rows and 4 columns.
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.02 seconds
+      cpu time            0.02 seconds
+      
+
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable N resolves to 2
+MPRINT(COMBINATION):   proc sort data = Var_comb2 out = combinations_2(drop = s_no1 s_no2 );
+MPRINT(COMBINATION):   by s_no1 s_no2 ;
+MPRINT(COMBINATION):   run;
+SYMBOLGEN:  Macro variable N resolves to 2
+MPRINT(COMBINATION):   data combinations_2;
+SYMBOLGEN:  Macro variable N resolves to 2
+NOTE: There were 10 observations read from the data set WORK.VAR_COMB2.
+NOTE: The data set WORK.COMBINATIONS_2 has 10 observations and 2 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+MPRINT(COMBINATION):   set combinations_2;
+MPRINT(COMBINATION):   str = (name1 ||name2 );
+MPRINT(COMBINATION):   run;
+
+NOTE: There were 10 observations read from the data set WORK.COMBINATIONS_2.
+NOTE: The data set WORK.COMBINATIONS_2 has 10 observations and 3 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+MPRINT(ITER):   ;
+MPRINT(ITER):   data _NULL_;
+SYMBOLGEN:  Macro variable A resolves to 2
+MPRINT(ITER):   if 0 then set combinations_2 nobs=n;
+MPRINT(ITER):   call symputx('totalobs',n);
+MPRINT(ITER):   stop;
+MPRINT(ITER):   run;
+
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+SYMBOLGEN:  Macro variable TOTALOBS resolves to 10
+SYMBOLGEN:  Macro variable TOTALOBS resolves to 10
+SYMBOLGEN:  Macro variable TOTALOBS resolves to 10
+SYMBOLGEN:  Macro variable A resolves to 2
+SYMBOLGEN:  Macro variable X resolves to 1
+MPRINT(ITER):   data _null_;
+SYMBOLGEN:  Macro variable A resolves to 2
+MPRINT(ITER):   set combinations_2;
+SYMBOLGEN:  Macro variable X resolves to 1
+SYMBOLGEN:  Macro variable TOTALOBS resolves to 10
+SYMBOLGEN:  Macro variable TOTALOBS resolves to 10
+SYMBOLGEN:  Macro variable TOTALOBS resolves to 10
+no. of observations = 10
+MPRINT(ITER):   if _n_ = 1 then call symput("comb", str);
+MPRINT(ITER):   run;
+
+NOTE: There were 10 observations read from the data set WORK.COMBINATIONS_2.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+SYMBOLGEN:  Macro variable COMB resolves to DJIA_QLG_LAG0                   GL_VIXA_QCH_LAG0                
+SYMBOLGEN:  Macro variable VAR resolves to DJIA_QLG_LAG0                   GL_VIXA_QCH_LAG0
+MPRINT(REG):   ods output FitStatistics = fitstat ParameterEstimates = parstat;
+MPRINT(REG):   ods trace on;
+MPRINT(REG):   proc reg data= data;
+SYMBOLGEN:  Macro variable DEP resolves to QoQ
+SYMBOLGEN:  Macro variable VAR resolves to DJIA_QLG_LAG0                   GL_VIXA_QCH_LAG0
+MPRINT(REG):   model QoQ = DJIA_QLG_LAG0 GL_VIXA_QCH_LAG0 / vif stb adjrsq rsquare rmse;
+MPRINT(REG):   run;
+Output Added:
+-------------
+Name:       ParameterEstimates
+Label:      Parameter Estimates
+Path:       Reg.ParameterEstimates
+-------------
+NOTE: The data set WORK.FITSTAT has 3 observations and 8 variables.
+NOTE: The data set WORK.PARSTAT has 3 observations and 10 variables.
+NOTE: PROCEDURE REG used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.01 seconds
+      
+
+MPRINT(REG):   ods trace off;
+MPRINT(REG):   proc sql noprint;
+MPRINT(REG):   select estimate ,tvalue ,probt ,varianceInflation into :estimates separated by ' ' , :tvals separated by ' ' , :probs separated by ' ' , :vifs separated by ' ' from parstat;
+MPRINT(REG):   quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.000328 -0.09606 0.00214
+SYMBOLGEN:  Macro variable TVALS resolves to 0.140129 -2.57084 5.375748
+SYMBOLGEN:  Macro variable PROBS resolves to 0.889212 0.013689 2.933E-6
+SYMBOLGEN:  Macro variable VIFS resolves to 0 1.513151 1.513151
+0.000328 -0.09606 0.00214 and 0.140129 -2.57084 5.375748 and 0.889212 0.013689 2.933E-6 and 0 1.513151 1.513151
+MPRINT(REG):   proc sql noprint;
+MPRINT(REG):   select cvalue1 ,cvalue2 into :rmse separated by ' ' , :rsq separated by ' ' from fitstat;
+MPRINT(REG):   quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable VAR resolves to DJIA_QLG_LAG0                   GL_VIXA_QCH_LAG0
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.000328 -0.09606 0.00214
+SYMBOLGEN:  Macro variable J resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable VIFS resolves to 0 1.513151 1.513151
+SYMBOLGEN:  Macro variable J resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable VAR resolves to DJIA_QLG_LAG0                   GL_VIXA_QCH_LAG0
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.000328 -0.09606 0.00214
+SYMBOLGEN:  Macro variable J resolves to 3
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable VIFS resolves to 0 1.513151 1.513151
+SYMBOLGEN:  Macro variable J resolves to 3
+SYMBOLGEN:  Macro variable RMSE resolves to 0.01553 -0.00047934 -3239.73572
+SYMBOLGEN:  Macro variable RSQ resolves to 0.6449 0.6284 
+0.01553 -0.00047934 -3239.73572 and 0.6449 0.6284
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable H resolves to 0
+SYMBOLGEN:  Macro variable TVALS resolves to 0.140129 -2.57084 5.375748
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable H resolves to 0
+SYMBOLGEN:  Macro variable PROBS resolves to 0.889212 0.013689 2.933E-6
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable H resolves to 1
+SYMBOLGEN:  Macro variable TVALS resolves to 0.140129 -2.57084 5.375748
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable H resolves to 1
+SYMBOLGEN:  Macro variable PROBS resolves to 0.889212 0.013689 2.933E-6
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 3
+SYMBOLGEN:  Macro variable H resolves to 2
+SYMBOLGEN:  Macro variable TVALS resolves to 0.140129 -2.57084 5.375748
+SYMBOLGEN:  Macro variable I resolves to 3
+SYMBOLGEN:  Macro variable H resolves to 2
+SYMBOLGEN:  Macro variable PROBS resolves to 0.889212 0.013689 2.933E-6
+SYMBOLGEN:  Macro variable I resolves to 3
+MPRINT(REG):   data dat;
+SYMBOLGEN:  Macro variable DEP resolves to QoQ
+MPRINT(REG):   dependent = put("QoQ",$32.);
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.000328 -0.09606 0.00214
+MPRINT(REG):   intercept_est = input(scan("0.000328 -0.09606 0.00214",1,' '),best32.);
+MPRINT(REG):   indep1 = put(scan("DJIA_QLG_LAG0                   GL_VIXA_QCH_LAG0", 1),$72.);
+MPRINT(REG):   estimate1 = input(scan("0.000328 -0.09606 0.00214",2,' '),best32.);
+MPRINT(REG):   vif1 = input(scan("0 1.513151 1.513151",2,' '),best32.);
+MPRINT(REG):   indep2 = put(scan("DJIA_QLG_LAG0                   GL_VIXA_QCH_LAG0", 2),$72.);
+MPRINT(REG):   estimate2 = input(scan("0.000328 -0.09606 0.00214",3,' '),best32.);
+MPRINT(REG):   vif2 = input(scan("0 1.513151 1.513151",3,' '),best32.);
+MPRINT(REG):   tval0 = input(scan("0.140129 -2.57084 5.375748",1,' '),best32.);
+MPRINT(REG):   probt0 = put(scan("0.889212 0.013689 2.933E-6",1,' '),$32.);
+MPRINT(REG):   tval1 = input(scan("0.140129 -2.57084 5.375748",2,' '),best32.);
+MPRINT(REG):   probt1 = put(scan("0.889212 0.013689 2.933E-6",2,' '),$32.);
+MPRINT(REG):   tval2 = input(scan("0.140129 -2.57084 5.375748",3,' '),best32.);
+MPRINT(REG):   probt2 = put(scan("0.889212 0.013689 2.933E-6",3,' '),$32.);
+SYMBOLGEN:  Macro variable RMSE resolves to 0.01553 -0.00047934 -3239.73572
+MPRINT(REG):   rmse = input(scan("0.01553 -0.00047934 -3239.73572",1,' '),best32.);
+SYMBOLGEN:  Macro variable RSQ resolves to 0.6449 0.6284 
+MPRINT(REG):   Rsq = input(scan("0.6449 0.6284 ",1,' '),best32.);
+SYMBOLGEN:  Macro variable RSQ resolves to 0.6449 0.6284 
+MPRINT(REG):   AdjRsq = input(scan("0.6449 0.6284 ",2,' '),best32.);
+MPRINT(REG):   run;
+
+NOTE: The data set WORK.DAT has 1 observations and 17 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+MPRINT(REG):   data summary;
+MPRINT(REG):   set summary dat;
+MPRINT(REG):   run;
+
+NOTE: There were 0 observations read from the data set WORK.SUMMARY.
+NOTE: There were 1 observations read from the data set WORK.DAT.
+NOTE: The data set WORK.SUMMARY has 1 observations and 17 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+SYMBOLGEN:  Macro variable A resolves to 2
+SYMBOLGEN:  Macro variable X resolves to 2
+MPRINT(ITER):   data _null_;
+SYMBOLGEN:  Macro variable A resolves to 2
+MPRINT(ITER):   set combinations_2;
+SYMBOLGEN:  Macro variable X resolves to 2
+MPRINT(ITER):   ;
+MPRINT(ITER):   if _n_ = 2 then call symput("comb", str);
+MPRINT(ITER):   run;
+
+NOTE: There were 10 observations read from the data set WORK.COMBINATIONS_2.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+SYMBOLGEN:  Macro variable COMB resolves to DJIA_QLG_LAG0                   SP500_QLG_LAG0                  
+SYMBOLGEN:  Macro variable VAR resolves to DJIA_QLG_LAG0                   SP500_QLG_LAG0
+MPRINT(REG):   ods output FitStatistics = fitstat ParameterEstimates = parstat;
+MPRINT(REG):   ods trace on;
+MPRINT(REG):   proc reg data= data;
+SYMBOLGEN:  Macro variable DEP resolves to QoQ
+SYMBOLGEN:  Macro variable VAR resolves to DJIA_QLG_LAG0                   SP500_QLG_LAG0
+MPRINT(REG):   model QoQ = DJIA_QLG_LAG0 SP500_QLG_LAG0 / vif stb adjrsq rsquare rmse;
+MPRINT(REG):   run;
+Output Added:
+-------------
+Name:       ParameterEstimates
+Label:      Parameter Estimates
+Path:       Reg.ParameterEstimates
+-------------
+NOTE: The data set WORK.FITSTAT has 3 observations and 8 variables.
+NOTE: The data set WORK.PARSTAT has 3 observations and 10 variables.
+NOTE: PROCEDURE REG used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+MPRINT(REG):   ods trace off;
+MPRINT(REG):   proc sql noprint;
+MPRINT(REG):   select estimate ,tvalue ,probt ,varianceInflation into :estimates separated by ' ' , :tvals separated by ' ' , :probs separated by ' ' , :vifs separated by ' ' from parstat;
+MPRINT(REG):   quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.001372 0.291194 -0.48192
+SYMBOLGEN:  Macro variable TVALS resolves to 0.535298 2.240103 -4.01452
+SYMBOLGEN:  Macro variable PROBS resolves to 0.595202 0.030306 0.000234
+SYMBOLGEN:  Macro variable VIFS resolves to 0 15.05798 15.05798
+0.001372 0.291194 -0.48192 and 0.535298 2.240103 -4.01452 and 0.595202 0.030306 0.000234 and 0 15.05798 15.05798
+MPRINT(REG):   proc sql noprint;
+MPRINT(REG):   select cvalue1 ,cvalue2 into :rmse separated by ' ' , :rsq separated by ' ' from fitstat;
+MPRINT(REG):   quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable VAR resolves to DJIA_QLG_LAG0                   SP500_QLG_LAG0
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.001372 0.291194 -0.48192
+SYMBOLGEN:  Macro variable J resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable VIFS resolves to 0 15.05798 15.05798
+SYMBOLGEN:  Macro variable J resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable VAR resolves to DJIA_QLG_LAG0                   SP500_QLG_LAG0
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.001372 0.291194 -0.48192
+SYMBOLGEN:  Macro variable J resolves to 3
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable VIFS resolves to 0 15.05798 15.05798
+SYMBOLGEN:  Macro variable J resolves to 3
+SYMBOLGEN:  Macro variable RMSE resolves to 0.01713 -0.00047934 -3572.86214
+SYMBOLGEN:  Macro variable RSQ resolves to 0.5681 0.5480 
+0.01713 -0.00047934 -3572.86214 and 0.5681 0.5480
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable H resolves to 0
+SYMBOLGEN:  Macro variable TVALS resolves to 0.535298 2.240103 -4.01452
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable H resolves to 0
+SYMBOLGEN:  Macro variable PROBS resolves to 0.595202 0.030306 0.000234
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable H resolves to 1
+SYMBOLGEN:  Macro variable TVALS resolves to 0.535298 2.240103 -4.01452
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable H resolves to 1
+SYMBOLGEN:  Macro variable PROBS resolves to 0.595202 0.030306 0.000234
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 3
+SYMBOLGEN:  Macro variable H resolves to 2
+SYMBOLGEN:  Macro variable TVALS resolves to 0.535298 2.240103 -4.01452
+SYMBOLGEN:  Macro variable I resolves to 3
+SYMBOLGEN:  Macro variable H resolves to 2
+SYMBOLGEN:  Macro variable PROBS resolves to 0.595202 0.030306 0.000234
+SYMBOLGEN:  Macro variable I resolves to 3
+MPRINT(REG):   data dat;
+SYMBOLGEN:  Macro variable DEP resolves to QoQ
+MPRINT(REG):   dependent = put("QoQ",$32.);
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.001372 0.291194 -0.48192
+MPRINT(REG):   intercept_est = input(scan("0.001372 0.291194 -0.48192",1,' '),best32.);
+MPRINT(REG):   indep1 = put(scan("DJIA_QLG_LAG0                   SP500_QLG_LAG0", 1),$72.);
+MPRINT(REG):   estimate1 = input(scan("0.001372 0.291194 -0.48192",2,' '),best32.);
+MPRINT(REG):   vif1 = input(scan("0 15.05798 15.05798",2,' '),best32.);
+MPRINT(REG):   indep2 = put(scan("DJIA_QLG_LAG0                   SP500_QLG_LAG0", 2),$72.);
+MPRINT(REG):   estimate2 = input(scan("0.001372 0.291194 -0.48192",3,' '),best32.);
+MPRINT(REG):   vif2 = input(scan("0 15.05798 15.05798",3,' '),best32.);
+MPRINT(REG):   tval0 = input(scan("0.535298 2.240103 -4.01452",1,' '),best32.);
+MPRINT(REG):   probt0 = put(scan("0.595202 0.030306 0.000234",1,' '),$32.);
+MPRINT(REG):   tval1 = input(scan("0.535298 2.240103 -4.01452",2,' '),best32.);
+MPRINT(REG):   probt1 = put(scan("0.595202 0.030306 0.000234",2,' '),$32.);
+MPRINT(REG):   tval2 = input(scan("0.535298 2.240103 -4.01452",3,' '),best32.);
+MPRINT(REG):   probt2 = put(scan("0.595202 0.030306 0.000234",3,' '),$32.);
+SYMBOLGEN:  Macro variable RMSE resolves to 0.01713 -0.00047934 -3572.86214
+MPRINT(REG):   rmse = input(scan("0.01713 -0.00047934 -3572.86214",1,' '),best32.);
+SYMBOLGEN:  Macro variable RSQ resolves to 0.5681 0.5480 
+MPRINT(REG):   Rsq = input(scan("0.5681 0.5480 ",1,' '),best32.);
+SYMBOLGEN:  Macro variable RSQ resolves to 0.5681 0.5480 
+MPRINT(REG):   AdjRsq = input(scan("0.5681 0.5480 ",2,' '),best32.);
+MPRINT(REG):   run;
+
+NOTE: The data set WORK.DAT has 1 observations and 17 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+MPRINT(REG):   data summary;
+MPRINT(REG):   set summary dat;
+MPRINT(REG):   run;
+
+NOTE: There were 1 observations read from the data set WORK.SUMMARY.
+NOTE: There were 1 observations read from the data set WORK.DAT.
+NOTE: The data set WORK.SUMMARY has 2 observations and 17 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+SYMBOLGEN:  Macro variable A resolves to 2
+SYMBOLGEN:  Macro variable X resolves to 3
+MPRINT(ITER):   data _null_;
+SYMBOLGEN:  Macro variable A resolves to 2
+MPRINT(ITER):   set combinations_2;
+SYMBOLGEN:  Macro variable X resolves to 3
+MPRINT(ITER):   ;
+MPRINT(ITER):   if _n_ = 3 then call symput("comb", str);
+MPRINT(ITER):   run;
+
+NOTE: There were 10 observations read from the data set WORK.COMBINATIONS_2.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+SYMBOLGEN:  Macro variable COMB resolves to DJIA_QLG_LAG0                   US_GDP_N_QLG_LAG0               
+SYMBOLGEN:  Macro variable VAR resolves to DJIA_QLG_LAG0                   US_GDP_N_QLG_LAG0
+MPRINT(REG):   ods output FitStatistics = fitstat ParameterEstimates = parstat;
+MPRINT(REG):   ods trace on;
+MPRINT(REG):   proc reg data= data;
+SYMBOLGEN:  Macro variable DEP resolves to QoQ
+SYMBOLGEN:  Macro variable VAR resolves to DJIA_QLG_LAG0                   US_GDP_N_QLG_LAG0
+MPRINT(REG):   model QoQ = DJIA_QLG_LAG0 US_GDP_N_QLG_LAG0 / vif stb adjrsq rsquare rmse;
+MPRINT(REG):   run;
+Output Added:
+-------------
+Name:       ParameterEstimates
+Label:      Parameter Estimates
+Path:       Reg.ParameterEstimates
+-------------
+NOTE: The data set WORK.FITSTAT has 3 observations and 8 variables.
+NOTE: The data set WORK.PARSTAT has 3 observations and 10 variables.
+NOTE: PROCEDURE REG used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+MPRINT(REG):   ods trace off;
+MPRINT(REG):   proc sql noprint;
+MPRINT(REG):   select estimate ,tvalue ,probt ,varianceInflation into :estimates separated by ' ' , :tvals separated by ' ' , :probs separated by ' ' , :vifs separated by ' ' from parstat;
+MPRINT(REG):   quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.006454 -0.18923 -0.57557
+SYMBOLGEN:  Macro variable TVALS resolves to 1.39957 -4.38346 -1.23168
+SYMBOLGEN:  Macro variable PROBS resolves to 0.168815 0.000074 0.224763
+SYMBOLGEN:  Macro variable VIFS resolves to 0 1.250577 1.250577
+0.006454 -0.18923 -0.57557 and 1.39957 -4.38346 -1.23168 and 0.168815 0.000074 0.224763 and 0 1.250577 1.250577
+MPRINT(REG):   proc sql noprint;
+MPRINT(REG):   select cvalue1 ,cvalue2 into :rmse separated by ' ' , :rsq separated by ' ' from fitstat;
+MPRINT(REG):   quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable VAR resolves to DJIA_QLG_LAG0                   US_GDP_N_QLG_LAG0
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.006454 -0.18923 -0.57557
+SYMBOLGEN:  Macro variable J resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable VIFS resolves to 0 1.250577 1.250577
+SYMBOLGEN:  Macro variable J resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable VAR resolves to DJIA_QLG_LAG0                   US_GDP_N_QLG_LAG0
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.006454 -0.18923 -0.57557
+SYMBOLGEN:  Macro variable J resolves to 3
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable VIFS resolves to 0 1.250577 1.250577
+SYMBOLGEN:  Macro variable J resolves to 3
+SYMBOLGEN:  Macro variable RMSE resolves to 0.01974 -0.00047934 -4117.24684
+SYMBOLGEN:  Macro variable RSQ resolves to 0.4264 0.3998 
+0.01974 -0.00047934 -4117.24684 and 0.4264 0.3998
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable H resolves to 0
+SYMBOLGEN:  Macro variable TVALS resolves to 1.39957 -4.38346 -1.23168
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable H resolves to 0
+SYMBOLGEN:  Macro variable PROBS resolves to 0.168815 0.000074 0.224763
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable H resolves to 1
+SYMBOLGEN:  Macro variable TVALS resolves to 1.39957 -4.38346 -1.23168
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable H resolves to 1
+SYMBOLGEN:  Macro variable PROBS resolves to 0.168815 0.000074 0.224763
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 3
+SYMBOLGEN:  Macro variable H resolves to 2
+SYMBOLGEN:  Macro variable TVALS resolves to 1.39957 -4.38346 -1.23168
+SYMBOLGEN:  Macro variable I resolves to 3
+SYMBOLGEN:  Macro variable H resolves to 2
+SYMBOLGEN:  Macro variable PROBS resolves to 0.168815 0.000074 0.224763
+SYMBOLGEN:  Macro variable I resolves to 3
+MPRINT(REG):   data dat;
+SYMBOLGEN:  Macro variable DEP resolves to QoQ
+MPRINT(REG):   dependent = put("QoQ",$32.);
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.006454 -0.18923 -0.57557
+MPRINT(REG):   intercept_est = input(scan("0.006454 -0.18923 -0.57557",1,' '),best32.);
+MPRINT(REG):   indep1 = put(scan("DJIA_QLG_LAG0                   US_GDP_N_QLG_LAG0", 1),$72.);
+MPRINT(REG):   estimate1 = input(scan("0.006454 -0.18923 -0.57557",2,' '),best32.);
+MPRINT(REG):   vif1 = input(scan("0 1.250577 1.250577",2,' '),best32.);
+MPRINT(REG):   indep2 = put(scan("DJIA_QLG_LAG0                   US_GDP_N_QLG_LAG0", 2),$72.);
+MPRINT(REG):   estimate2 = input(scan("0.006454 -0.18923 -0.57557",3,' '),best32.);
+MPRINT(REG):   vif2 = input(scan("0 1.250577 1.250577",3,' '),best32.);
+MPRINT(REG):   tval0 = input(scan("1.39957 -4.38346 -1.23168",1,' '),best32.);
+MPRINT(REG):   probt0 = put(scan("0.168815 0.000074 0.224763",1,' '),$32.);
+MPRINT(REG):   tval1 = input(scan("1.39957 -4.38346 -1.23168",2,' '),best32.);
+MPRINT(REG):   probt1 = put(scan("0.168815 0.000074 0.224763",2,' '),$32.);
+MPRINT(REG):   tval2 = input(scan("1.39957 -4.38346 -1.23168",3,' '),best32.);
+MPRINT(REG):   probt2 = put(scan("0.168815 0.000074 0.224763",3,' '),$32.);
+SYMBOLGEN:  Macro variable RMSE resolves to 0.01974 -0.00047934 -4117.24684
+MPRINT(REG):   rmse = input(scan("0.01974 -0.00047934 -4117.24684",1,' '),best32.);
+SYMBOLGEN:  Macro variable RSQ resolves to 0.4264 0.3998 
+MPRINT(REG):   Rsq = input(scan("0.4264 0.3998 ",1,' '),best32.);
+SYMBOLGEN:  Macro variable RSQ resolves to 0.4264 0.3998 
+MPRINT(REG):   AdjRsq = input(scan("0.4264 0.3998 ",2,' '),best32.);
+MPRINT(REG):   run;
+
+NOTE: The data set WORK.DAT has 1 observations and 17 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+MPRINT(REG):   data summary;
+MPRINT(REG):   set summary dat;
+MPRINT(REG):   run;
+
+NOTE: There were 2 observations read from the data set WORK.SUMMARY.
+NOTE: There were 1 observations read from the data set WORK.DAT.
+NOTE: The data set WORK.SUMMARY has 3 observations and 17 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+SYMBOLGEN:  Macro variable A resolves to 2
+SYMBOLGEN:  Macro variable X resolves to 4
+MPRINT(ITER):   data _null_;
+SYMBOLGEN:  Macro variable A resolves to 2
+MPRINT(ITER):   set combinations_2;
+SYMBOLGEN:  Macro variable X resolves to 4
+MPRINT(ITER):   ;
+MPRINT(ITER):   if _n_ = 4 then call symput("comb", str);
+MPRINT(ITER):   run;
+
+NOTE: There were 10 observations read from the data set WORK.COMBINATIONS_2.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+SYMBOLGEN:  Macro variable COMB resolves to DJIA_QLG_LAG0                   US_TYLD10Y_QCH_LAG0             
+SYMBOLGEN:  Macro variable VAR resolves to DJIA_QLG_LAG0                   US_TYLD10Y_QCH_LAG0
+MPRINT(REG):   ods output FitStatistics = fitstat ParameterEstimates = parstat;
+MPRINT(REG):   ods trace on;
+MPRINT(REG):   proc reg data= data;
+SYMBOLGEN:  Macro variable DEP resolves to QoQ
+SYMBOLGEN:  Macro variable VAR resolves to DJIA_QLG_LAG0                   US_TYLD10Y_QCH_LAG0
+MPRINT(REG):   model QoQ = DJIA_QLG_LAG0 US_TYLD10Y_QCH_LAG0 / vif stb adjrsq rsquare rmse;
+MPRINT(REG):   run;
+Output Added:
+-------------
+Name:       ParameterEstimates
+Label:      Parameter Estimates
+Path:       Reg.ParameterEstimates
+-------------
+NOTE: The data set WORK.FITSTAT has 3 observations and 8 variables.
+NOTE: The data set WORK.PARSTAT has 3 observations and 10 variables.
+NOTE: PROCEDURE REG used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+MPRINT(REG):   ods trace off;
+MPRINT(REG):   proc sql noprint;
+MPRINT(REG):   select estimate ,tvalue ,probt ,varianceInflation into :estimates separated by ' ' , :tvals separated by ' ' , :probs separated by ' ' , :vifs separated by ' ' from parstat;
+MPRINT(REG):   quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.001907 -0.20781 -0.00292
+SYMBOLGEN:  Macro variable TVALS resolves to 0.624339 -4.83684 -0.29818
+SYMBOLGEN:  Macro variable PROBS resolves to 0.535704 0.000017 0.767003
+SYMBOLGEN:  Macro variable VIFS resolves to 0 1.199 1.199
+0.001907 -0.20781 -0.00292 and 0.624339 -4.83684 -0.29818 and 0.535704 0.000017 0.767003 and 0 1.199 1.199
+MPRINT(REG):   proc sql noprint;
+MPRINT(REG):   select cvalue1 ,cvalue2 into :rmse separated by ' ' , :rsq separated by ' ' from fitstat;
+MPRINT(REG):   quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable VAR resolves to DJIA_QLG_LAG0                   US_TYLD10Y_QCH_LAG0
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.001907 -0.20781 -0.00292
+SYMBOLGEN:  Macro variable J resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable VIFS resolves to 0 1.199 1.199
+SYMBOLGEN:  Macro variable J resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable VAR resolves to DJIA_QLG_LAG0                   US_TYLD10Y_QCH_LAG0
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.001907 -0.20781 -0.00292
+SYMBOLGEN:  Macro variable J resolves to 3
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable VIFS resolves to 0 1.199 1.199
+SYMBOLGEN:  Macro variable J resolves to 3
+SYMBOLGEN:  Macro variable RMSE resolves to 0.02006 -0.00047934 -4184.92085
+SYMBOLGEN:  Macro variable RSQ resolves to 0.4074 0.3799 
+0.02006 -0.00047934 -4184.92085 and 0.4074 0.3799
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable H resolves to 0
+SYMBOLGEN:  Macro variable TVALS resolves to 0.624339 -4.83684 -0.29818
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable H resolves to 0
+SYMBOLGEN:  Macro variable PROBS resolves to 0.535704 0.000017 0.767003
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable H resolves to 1
+SYMBOLGEN:  Macro variable TVALS resolves to 0.624339 -4.83684 -0.29818
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable H resolves to 1
+SYMBOLGEN:  Macro variable PROBS resolves to 0.535704 0.000017 0.767003
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 3
+SYMBOLGEN:  Macro variable H resolves to 2
+SYMBOLGEN:  Macro variable TVALS resolves to 0.624339 -4.83684 -0.29818
+SYMBOLGEN:  Macro variable I resolves to 3
+SYMBOLGEN:  Macro variable H resolves to 2
+SYMBOLGEN:  Macro variable PROBS resolves to 0.535704 0.000017 0.767003
+SYMBOLGEN:  Macro variable I resolves to 3
+MPRINT(REG):   data dat;
+SYMBOLGEN:  Macro variable DEP resolves to QoQ
+MPRINT(REG):   dependent = put("QoQ",$32.);
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.001907 -0.20781 -0.00292
+MPRINT(REG):   intercept_est = input(scan("0.001907 -0.20781 -0.00292",1,' '),best32.);
+MPRINT(REG):   indep1 = put(scan("DJIA_QLG_LAG0                   US_TYLD10Y_QCH_LAG0", 1),$72.);
+MPRINT(REG):   estimate1 = input(scan("0.001907 -0.20781 -0.00292",2,' '),best32.);
+MPRINT(REG):   vif1 = input(scan("0 1.199 1.199",2,' '),best32.);
+MPRINT(REG):   indep2 = put(scan("DJIA_QLG_LAG0                   US_TYLD10Y_QCH_LAG0", 2),$72.);
+MPRINT(REG):   estimate2 = input(scan("0.001907 -0.20781 -0.00292",3,' '),best32.);
+MPRINT(REG):   vif2 = input(scan("0 1.199 1.199",3,' '),best32.);
+MPRINT(REG):   tval0 = input(scan("0.624339 -4.83684 -0.29818",1,' '),best32.);
+MPRINT(REG):   probt0 = put(scan("0.535704 0.000017 0.767003",1,' '),$32.);
+MPRINT(REG):   tval1 = input(scan("0.624339 -4.83684 -0.29818",2,' '),best32.);
+MPRINT(REG):   probt1 = put(scan("0.535704 0.000017 0.767003",2,' '),$32.);
+MPRINT(REG):   tval2 = input(scan("0.624339 -4.83684 -0.29818",3,' '),best32.);
+MPRINT(REG):   probt2 = put(scan("0.535704 0.000017 0.767003",3,' '),$32.);
+SYMBOLGEN:  Macro variable RMSE resolves to 0.02006 -0.00047934 -4184.92085
+MPRINT(REG):   rmse = input(scan("0.02006 -0.00047934 -4184.92085",1,' '),best32.);
+SYMBOLGEN:  Macro variable RSQ resolves to 0.4074 0.3799 
+MPRINT(REG):   Rsq = input(scan("0.4074 0.3799 ",1,' '),best32.);
+SYMBOLGEN:  Macro variable RSQ resolves to 0.4074 0.3799 
+MPRINT(REG):   AdjRsq = input(scan("0.4074 0.3799 ",2,' '),best32.);
+MPRINT(REG):   run;
+
+NOTE: The data set WORK.DAT has 1 observations and 17 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+MPRINT(REG):   data summary;
+MPRINT(REG):   set summary dat;
+MPRINT(REG):   run;
+
+NOTE: There were 3 observations read from the data set WORK.SUMMARY.
+NOTE: There were 1 observations read from the data set WORK.DAT.
+NOTE: The data set WORK.SUMMARY has 4 observations and 17 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+SYMBOLGEN:  Macro variable A resolves to 2
+SYMBOLGEN:  Macro variable X resolves to 5
+MPRINT(ITER):   data _null_;
+SYMBOLGEN:  Macro variable A resolves to 2
+MPRINT(ITER):   set combinations_2;
+SYMBOLGEN:  Macro variable X resolves to 5
+MPRINT(ITER):   ;
+MPRINT(ITER):   if _n_ = 5 then call symput("comb", str);
+MPRINT(ITER):   run;
+
+NOTE: There were 10 observations read from the data set WORK.COMBINATIONS_2.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+SYMBOLGEN:  Macro variable COMB resolves to GL_VIXA_QCH_LAG0                SP500_QLG_LAG0                  
+SYMBOLGEN:  Macro variable VAR resolves to GL_VIXA_QCH_LAG0                SP500_QLG_LAG0
+MPRINT(REG):   ods output FitStatistics = fitstat ParameterEstimates = parstat;
+MPRINT(REG):   ods trace on;
+MPRINT(REG):   proc reg data= data;
+SYMBOLGEN:  Macro variable DEP resolves to QoQ
+SYMBOLGEN:  Macro variable VAR resolves to GL_VIXA_QCH_LAG0                SP500_QLG_LAG0
+MPRINT(REG):   model QoQ = GL_VIXA_QCH_LAG0 SP500_QLG_LAG0 / vif stb adjrsq rsquare rmse;
+MPRINT(REG):   run;
+Output Added:
+-------------
+Name:       ParameterEstimates
+Label:      Parameter Estimates
+Path:       Reg.ParameterEstimates
+-------------
+NOTE: The data set WORK.FITSTAT has 3 observations and 8 variables.
+NOTE: The data set WORK.PARSTAT has 3 observations and 10 variables.
+NOTE: PROCEDURE REG used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+MPRINT(REG):   ods trace off;
+MPRINT(REG):   proc sql noprint;
+MPRINT(REG):   select estimate ,tvalue ,probt ,varianceInflation into :estimates separated by ' ' , :tvals separated by ' ' , :probs separated by ' ' , :vifs separated by ' ' from parstat;
+MPRINT(REG):   quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.000456 0.001848 -0.11121
+SYMBOLGEN:  Macro variable TVALS resolves to 0.198319 4.19789 -2.91485
+SYMBOLGEN:  Macro variable PROBS resolves to 0.84373 0.000133 0.00563
+SYMBOLGEN:  Macro variable VIFS resolves to 0 1.920341 1.920341
+0.000456 0.001848 -0.11121 and 0.198319 4.19789 -2.91485 and 0.84373 0.000133 0.00563 and 0 1.920341 1.920341
+MPRINT(REG):   proc sql noprint;
+MPRINT(REG):   select cvalue1 ,cvalue2 into :rmse separated by ' ' , :rsq separated by ' ' from fitstat;
+MPRINT(REG):   quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable VAR resolves to GL_VIXA_QCH_LAG0                SP500_QLG_LAG0
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.000456 0.001848 -0.11121
+SYMBOLGEN:  Macro variable J resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable VIFS resolves to 0 1.920341 1.920341
+SYMBOLGEN:  Macro variable J resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable VAR resolves to GL_VIXA_QCH_LAG0                SP500_QLG_LAG0
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.000456 0.001848 -0.11121
+SYMBOLGEN:  Macro variable J resolves to 3
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable VIFS resolves to 0 1.920341 1.920341
+SYMBOLGEN:  Macro variable J resolves to 3
+SYMBOLGEN:  Macro variable RMSE resolves to 0.01524 -0.00047934 -3179.81929
+SYMBOLGEN:  Macro variable RSQ resolves to 0.6579 0.6420 
+0.01524 -0.00047934 -3179.81929 and 0.6579 0.6420
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable H resolves to 0
+SYMBOLGEN:  Macro variable TVALS resolves to 0.198319 4.19789 -2.91485
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable H resolves to 0
+SYMBOLGEN:  Macro variable PROBS resolves to 0.84373 0.000133 0.00563
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable H resolves to 1
+SYMBOLGEN:  Macro variable TVALS resolves to 0.198319 4.19789 -2.91485
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable H resolves to 1
+SYMBOLGEN:  Macro variable PROBS resolves to 0.84373 0.000133 0.00563
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 3
+SYMBOLGEN:  Macro variable H resolves to 2
+SYMBOLGEN:  Macro variable TVALS resolves to 0.198319 4.19789 -2.91485
+SYMBOLGEN:  Macro variable I resolves to 3
+SYMBOLGEN:  Macro variable H resolves to 2
+SYMBOLGEN:  Macro variable PROBS resolves to 0.84373 0.000133 0.00563
+SYMBOLGEN:  Macro variable I resolves to 3
+MPRINT(REG):   data dat;
+SYMBOLGEN:  Macro variable DEP resolves to QoQ
+MPRINT(REG):   dependent = put("QoQ",$32.);
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.000456 0.001848 -0.11121
+MPRINT(REG):   intercept_est = input(scan("0.000456 0.001848 -0.11121",1,' '),best32.);
+MPRINT(REG):   indep1 = put(scan("GL_VIXA_QCH_LAG0                SP500_QLG_LAG0", 1),$72.);
+MPRINT(REG):   estimate1 = input(scan("0.000456 0.001848 -0.11121",2,' '),best32.);
+MPRINT(REG):   vif1 = input(scan("0 1.920341 1.920341",2,' '),best32.);
+MPRINT(REG):   indep2 = put(scan("GL_VIXA_QCH_LAG0                SP500_QLG_LAG0", 2),$72.);
+MPRINT(REG):   estimate2 = input(scan("0.000456 0.001848 -0.11121",3,' '),best32.);
+MPRINT(REG):   vif2 = input(scan("0 1.920341 1.920341",3,' '),best32.);
+MPRINT(REG):   tval0 = input(scan("0.198319 4.19789 -2.91485",1,' '),best32.);
+MPRINT(REG):   probt0 = put(scan("0.84373 0.000133 0.00563",1,' '),$32.);
+MPRINT(REG):   tval1 = input(scan("0.198319 4.19789 -2.91485",2,' '),best32.);
+MPRINT(REG):   probt1 = put(scan("0.84373 0.000133 0.00563",2,' '),$32.);
+MPRINT(REG):   tval2 = input(scan("0.198319 4.19789 -2.91485",3,' '),best32.);
+MPRINT(REG):   probt2 = put(scan("0.84373 0.000133 0.00563",3,' '),$32.);
+SYMBOLGEN:  Macro variable RMSE resolves to 0.01524 -0.00047934 -3179.81929
+MPRINT(REG):   rmse = input(scan("0.01524 -0.00047934 -3179.81929",1,' '),best32.);
+SYMBOLGEN:  Macro variable RSQ resolves to 0.6579 0.6420 
+MPRINT(REG):   Rsq = input(scan("0.6579 0.6420 ",1,' '),best32.);
+SYMBOLGEN:  Macro variable RSQ resolves to 0.6579 0.6420 
+MPRINT(REG):   AdjRsq = input(scan("0.6579 0.6420 ",2,' '),best32.);
+MPRINT(REG):   run;
+
+NOTE: The data set WORK.DAT has 1 observations and 17 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+MPRINT(REG):   data summary;
+MPRINT(REG):   set summary dat;
+MPRINT(REG):   run;
+
+NOTE: There were 4 observations read from the data set WORK.SUMMARY.
+NOTE: There were 1 observations read from the data set WORK.DAT.
+NOTE: The data set WORK.SUMMARY has 5 observations and 17 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+SYMBOLGEN:  Macro variable A resolves to 2
+SYMBOLGEN:  Macro variable X resolves to 6
+MPRINT(ITER):   data _null_;
+SYMBOLGEN:  Macro variable A resolves to 2
+MPRINT(ITER):   set combinations_2;
+SYMBOLGEN:  Macro variable X resolves to 6
+MPRINT(ITER):   ;
+MPRINT(ITER):   if _n_ = 6 then call symput("comb", str);
+MPRINT(ITER):   run;
+
+NOTE: There were 10 observations read from the data set WORK.COMBINATIONS_2.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+SYMBOLGEN:  Macro variable COMB resolves to GL_VIXA_QCH_LAG0                US_GDP_N_QLG_LAG0               
+SYMBOLGEN:  Macro variable VAR resolves to GL_VIXA_QCH_LAG0                US_GDP_N_QLG_LAG0
+MPRINT(REG):   ods output FitStatistics = fitstat ParameterEstimates = parstat;
+MPRINT(REG):   ods trace on;
+MPRINT(REG):   proc reg data= data;
+SYMBOLGEN:  Macro variable DEP resolves to QoQ
+SYMBOLGEN:  Macro variable VAR resolves to GL_VIXA_QCH_LAG0                US_GDP_N_QLG_LAG0
+MPRINT(REG):   model QoQ = GL_VIXA_QCH_LAG0 US_GDP_N_QLG_LAG0 / vif stb adjrsq rsquare rmse;
+MPRINT(REG):   run;
+Output Added:
+-------------
+Name:       ParameterEstimates
+Label:      Parameter Estimates
+Path:       Reg.ParameterEstimates
+-------------
+NOTE: The data set WORK.FITSTAT has 3 observations and 8 variables.
+NOTE: The data set WORK.PARSTAT has 3 observations and 10 variables.
+NOTE: PROCEDURE REG used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+MPRINT(REG):   ods trace off;
+MPRINT(REG):   proc sql noprint;
+MPRINT(REG):   select estimate ,tvalue ,probt ,varianceInflation into :estimates separated by ' ' , :tvals separated by ' ' , :probs separated by ' ' , :vifs separated by ' ' from parstat;
+MPRINT(REG):   quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.004431 0.002525 -0.65801
+SYMBOLGEN:  Macro variable TVALS resolves to 1.176281 7.132414 -1.82906
+SYMBOLGEN:  Macro variable PROBS resolves to 0.245954 8.279E-9 0.074331
+SYMBOLGEN:  Macro variable VIFS resolves to 0 1.118281 1.118281
+0.004431 0.002525 -0.65801 and 1.176281 7.132414 -1.82906 and 0.245954 8.279E-9 0.074331 and 0 1.118281 1.118281
+MPRINT(REG):   proc sql noprint;
+MPRINT(REG):   select cvalue1 ,cvalue2 into :rmse separated by ' ' , :rsq separated by ' ' from fitstat;
+MPRINT(REG):   quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable VAR resolves to GL_VIXA_QCH_LAG0                US_GDP_N_QLG_LAG0
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.004431 0.002525 -0.65801
+SYMBOLGEN:  Macro variable J resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable VIFS resolves to 0 1.118281 1.118281
+SYMBOLGEN:  Macro variable J resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable VAR resolves to GL_VIXA_QCH_LAG0                US_GDP_N_QLG_LAG0
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.004431 0.002525 -0.65801
+SYMBOLGEN:  Macro variable J resolves to 3
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable VIFS resolves to 0 1.118281 1.118281
+SYMBOLGEN:  Macro variable J resolves to 3
+SYMBOLGEN:  Macro variable RMSE resolves to 0.01607 -0.00047934 -3351.86937
+SYMBOLGEN:  Macro variable RSQ resolves to 0.6199 0.6022 
+0.01607 -0.00047934 -3351.86937 and 0.6199 0.6022
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable H resolves to 0
+SYMBOLGEN:  Macro variable TVALS resolves to 1.176281 7.132414 -1.82906
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable H resolves to 0
+SYMBOLGEN:  Macro variable PROBS resolves to 0.245954 8.279E-9 0.074331
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable H resolves to 1
+SYMBOLGEN:  Macro variable TVALS resolves to 1.176281 7.132414 -1.82906
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable H resolves to 1
+SYMBOLGEN:  Macro variable PROBS resolves to 0.245954 8.279E-9 0.074331
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 3
+SYMBOLGEN:  Macro variable H resolves to 2
+SYMBOLGEN:  Macro variable TVALS resolves to 1.176281 7.132414 -1.82906
+SYMBOLGEN:  Macro variable I resolves to 3
+SYMBOLGEN:  Macro variable H resolves to 2
+SYMBOLGEN:  Macro variable PROBS resolves to 0.245954 8.279E-9 0.074331
+SYMBOLGEN:  Macro variable I resolves to 3
+MPRINT(REG):   data dat;
+SYMBOLGEN:  Macro variable DEP resolves to QoQ
+MPRINT(REG):   dependent = put("QoQ",$32.);
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.004431 0.002525 -0.65801
+MPRINT(REG):   intercept_est = input(scan("0.004431 0.002525 -0.65801",1,' '),best32.);
+MPRINT(REG):   indep1 = put(scan("GL_VIXA_QCH_LAG0                US_GDP_N_QLG_LAG0", 1),$72.);
+MPRINT(REG):   estimate1 = input(scan("0.004431 0.002525 -0.65801",2,' '),best32.);
+MPRINT(REG):   vif1 = input(scan("0 1.118281 1.118281",2,' '),best32.);
+MPRINT(REG):   indep2 = put(scan("GL_VIXA_QCH_LAG0                US_GDP_N_QLG_LAG0", 2),$72.);
+MPRINT(REG):   estimate2 = input(scan("0.004431 0.002525 -0.65801",3,' '),best32.);
+MPRINT(REG):   vif2 = input(scan("0 1.118281 1.118281",3,' '),best32.);
+MPRINT(REG):   tval0 = input(scan("1.176281 7.132414 -1.82906",1,' '),best32.);
+MPRINT(REG):   probt0 = put(scan("0.245954 8.279E-9 0.074331",1,' '),$32.);
+MPRINT(REG):   tval1 = input(scan("1.176281 7.132414 -1.82906",2,' '),best32.);
+MPRINT(REG):   probt1 = put(scan("0.245954 8.279E-9 0.074331",2,' '),$32.);
+MPRINT(REG):   tval2 = input(scan("1.176281 7.132414 -1.82906",3,' '),best32.);
+MPRINT(REG):   probt2 = put(scan("0.245954 8.279E-9 0.074331",3,' '),$32.);
+SYMBOLGEN:  Macro variable RMSE resolves to 0.01607 -0.00047934 -3351.86937
+MPRINT(REG):   rmse = input(scan("0.01607 -0.00047934 -3351.86937",1,' '),best32.);
+SYMBOLGEN:  Macro variable RSQ resolves to 0.6199 0.6022 
+MPRINT(REG):   Rsq = input(scan("0.6199 0.6022 ",1,' '),best32.);
+SYMBOLGEN:  Macro variable RSQ resolves to 0.6199 0.6022 
+MPRINT(REG):   AdjRsq = input(scan("0.6199 0.6022 ",2,' '),best32.);
+MPRINT(REG):   run;
+
+NOTE: The data set WORK.DAT has 1 observations and 17 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+MPRINT(REG):   data summary;
+MPRINT(REG):   set summary dat;
+MPRINT(REG):   run;
+
+NOTE: There were 5 observations read from the data set WORK.SUMMARY.
+NOTE: There were 1 observations read from the data set WORK.DAT.
+NOTE: The data set WORK.SUMMARY has 6 observations and 17 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+SYMBOLGEN:  Macro variable A resolves to 2
+SYMBOLGEN:  Macro variable X resolves to 7
+MPRINT(ITER):   data _null_;
+SYMBOLGEN:  Macro variable A resolves to 2
+MPRINT(ITER):   set combinations_2;
+SYMBOLGEN:  Macro variable X resolves to 7
+MPRINT(ITER):   ;
+MPRINT(ITER):   if _n_ = 7 then call symput("comb", str);
+MPRINT(ITER):   run;
+
+NOTE: There were 10 observations read from the data set WORK.COMBINATIONS_2.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+SYMBOLGEN:  Macro variable COMB resolves to GL_VIXA_QCH_LAG0                US_TYLD10Y_QCH_LAG0             
+SYMBOLGEN:  Macro variable VAR resolves to GL_VIXA_QCH_LAG0                US_TYLD10Y_QCH_LAG0
+MPRINT(REG):   ods output FitStatistics = fitstat ParameterEstimates = parstat;
+MPRINT(REG):   ods trace on;
+MPRINT(REG):   proc reg data= data;
+SYMBOLGEN:  Macro variable DEP resolves to QoQ
+SYMBOLGEN:  Macro variable VAR resolves to GL_VIXA_QCH_LAG0                US_TYLD10Y_QCH_LAG0
+MPRINT(REG):   model QoQ = GL_VIXA_QCH_LAG0 US_TYLD10Y_QCH_LAG0 / vif stb adjrsq rsquare rmse;
+MPRINT(REG):   run;
+Output Added:
+-------------
+Name:       ParameterEstimates
+Label:      Parameter Estimates
+Path:       Reg.ParameterEstimates
+-------------
+NOTE: The data set WORK.FITSTAT has 3 observations and 8 variables.
+NOTE: The data set WORK.PARSTAT has 3 observations and 10 variables.
+NOTE: PROCEDURE REG used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+MPRINT(REG):   ods trace off;
+MPRINT(REG):   proc sql noprint;
+MPRINT(REG):   select estimate ,tvalue ,probt ,varianceInflation into :estimates separated by ' ' , :tvals separated by ' ' , :probs separated by ' ' , :vifs separated by ' ' from parstat;
+MPRINT(REG):   quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+SYMBOLGEN:  Macro variable ESTIMATES resolves to -0.00104 0.002687 -0.0031
+SYMBOLGEN:  Macro variable TVALS resolves to -0.42066 7.30584 -0.39445
+SYMBOLGEN:  Macro variable PROBS resolves to 0.676096 4.654E-9 0.695197
+SYMBOLGEN:  Macro variable VIFS resolves to 0 1.124199 1.124199
+-0.00104 0.002687 -0.0031 and -0.42066 7.30584 -0.39445 and 0.676096 4.654E-9 0.695197 and 0 1.124199 1.124199
+MPRINT(REG):   proc sql noprint;
+MPRINT(REG):   select cvalue1 ,cvalue2 into :rmse separated by ' ' , :rsq separated by ' ' from fitstat;
+MPRINT(REG):   quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable VAR resolves to GL_VIXA_QCH_LAG0                US_TYLD10Y_QCH_LAG0
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable ESTIMATES resolves to -0.00104 0.002687 -0.0031
+SYMBOLGEN:  Macro variable J resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable VIFS resolves to 0 1.124199 1.124199
+SYMBOLGEN:  Macro variable J resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable VAR resolves to GL_VIXA_QCH_LAG0                US_TYLD10Y_QCH_LAG0
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable ESTIMATES resolves to -0.00104 0.002687 -0.0031
+SYMBOLGEN:  Macro variable J resolves to 3
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable VIFS resolves to 0 1.124199 1.124199
+SYMBOLGEN:  Macro variable J resolves to 3
+SYMBOLGEN:  Macro variable RMSE resolves to 0.01665 -0.00047934 -3473.53910
+SYMBOLGEN:  Macro variable RSQ resolves to 0.5918 0.5728 
+0.01665 -0.00047934 -3473.53910 and 0.5918 0.5728
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable H resolves to 0
+SYMBOLGEN:  Macro variable TVALS resolves to -0.42066 7.30584 -0.39445
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable H resolves to 0
+SYMBOLGEN:  Macro variable PROBS resolves to 0.676096 4.654E-9 0.695197
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable H resolves to 1
+SYMBOLGEN:  Macro variable TVALS resolves to -0.42066 7.30584 -0.39445
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable H resolves to 1
+SYMBOLGEN:  Macro variable PROBS resolves to 0.676096 4.654E-9 0.695197
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 3
+SYMBOLGEN:  Macro variable H resolves to 2
+SYMBOLGEN:  Macro variable TVALS resolves to -0.42066 7.30584 -0.39445
+SYMBOLGEN:  Macro variable I resolves to 3
+SYMBOLGEN:  Macro variable H resolves to 2
+SYMBOLGEN:  Macro variable PROBS resolves to 0.676096 4.654E-9 0.695197
+SYMBOLGEN:  Macro variable I resolves to 3
+MPRINT(REG):   data dat;
+SYMBOLGEN:  Macro variable DEP resolves to QoQ
+MPRINT(REG):   dependent = put("QoQ",$32.);
+SYMBOLGEN:  Macro variable ESTIMATES resolves to -0.00104 0.002687 -0.0031
+MPRINT(REG):   intercept_est = input(scan("-0.00104 0.002687 -0.0031",1,' '),best32.);
+MPRINT(REG):   indep1 = put(scan("GL_VIXA_QCH_LAG0                US_TYLD10Y_QCH_LAG0", 1),$72.);
+MPRINT(REG):   estimate1 = input(scan("-0.00104 0.002687 -0.0031",2,' '),best32.);
+MPRINT(REG):   vif1 = input(scan("0 1.124199 1.124199",2,' '),best32.);
+MPRINT(REG):   indep2 = put(scan("GL_VIXA_QCH_LAG0                US_TYLD10Y_QCH_LAG0", 2),$72.);
+MPRINT(REG):   estimate2 = input(scan("-0.00104 0.002687 -0.0031",3,' '),best32.);
+MPRINT(REG):   vif2 = input(scan("0 1.124199 1.124199",3,' '),best32.);
+MPRINT(REG):   tval0 = input(scan("-0.42066 7.30584 -0.39445",1,' '),best32.);
+MPRINT(REG):   probt0 = put(scan("0.676096 4.654E-9 0.695197",1,' '),$32.);
+MPRINT(REG):   tval1 = input(scan("-0.42066 7.30584 -0.39445",2,' '),best32.);
+MPRINT(REG):   probt1 = put(scan("0.676096 4.654E-9 0.695197",2,' '),$32.);
+MPRINT(REG):   tval2 = input(scan("-0.42066 7.30584 -0.39445",3,' '),best32.);
+MPRINT(REG):   probt2 = put(scan("0.676096 4.654E-9 0.695197",3,' '),$32.);
+SYMBOLGEN:  Macro variable RMSE resolves to 0.01665 -0.00047934 -3473.53910
+MPRINT(REG):   rmse = input(scan("0.01665 -0.00047934 -3473.53910",1,' '),best32.);
+SYMBOLGEN:  Macro variable RSQ resolves to 0.5918 0.5728 
+MPRINT(REG):   Rsq = input(scan("0.5918 0.5728 ",1,' '),best32.);
+SYMBOLGEN:  Macro variable RSQ resolves to 0.5918 0.5728 
+MPRINT(REG):   AdjRsq = input(scan("0.5918 0.5728 ",2,' '),best32.);
+MPRINT(REG):   run;
+
+NOTE: The data set WORK.DAT has 1 observations and 17 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+MPRINT(REG):   data summary;
+MPRINT(REG):   set summary dat;
+MPRINT(REG):   run;
+
+NOTE: There were 6 observations read from the data set WORK.SUMMARY.
+NOTE: There were 1 observations read from the data set WORK.DAT.
+NOTE: The data set WORK.SUMMARY has 7 observations and 17 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+SYMBOLGEN:  Macro variable A resolves to 2
+SYMBOLGEN:  Macro variable X resolves to 8
+MPRINT(ITER):   data _null_;
+SYMBOLGEN:  Macro variable A resolves to 2
+MPRINT(ITER):   set combinations_2;
+SYMBOLGEN:  Macro variable X resolves to 8
+MPRINT(ITER):   ;
+MPRINT(ITER):   if _n_ = 8 then call symput("comb", str);
+MPRINT(ITER):   run;
+
+NOTE: There were 10 observations read from the data set WORK.COMBINATIONS_2.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+SYMBOLGEN:  Macro variable COMB resolves to SP500_QLG_LAG0                  US_GDP_N_QLG_LAG0               
+SYMBOLGEN:  Macro variable VAR resolves to SP500_QLG_LAG0                  US_GDP_N_QLG_LAG0
+MPRINT(REG):   ods output FitStatistics = fitstat ParameterEstimates = parstat;
+MPRINT(REG):   ods trace on;
+MPRINT(REG):   proc reg data= data;
+SYMBOLGEN:  Macro variable DEP resolves to QoQ
+SYMBOLGEN:  Macro variable VAR resolves to SP500_QLG_LAG0                  US_GDP_N_QLG_LAG0
+MPRINT(REG):   model QoQ = SP500_QLG_LAG0 US_GDP_N_QLG_LAG0 / vif stb adjrsq rsquare rmse;
+MPRINT(REG):   run;
+Output Added:
+-------------
+Name:       ParameterEstimates
+Label:      Parameter Estimates
+Path:       Reg.ParameterEstimates
+-------------
+NOTE: The data set WORK.FITSTAT has 3 observations and 8 variables.
+NOTE: The data set WORK.PARSTAT has 3 observations and 10 variables.
+NOTE: PROCEDURE REG used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+MPRINT(REG):   ods trace off;
+MPRINT(REG):   proc sql noprint;
+MPRINT(REG):   select estimate ,tvalue ,probt ,varianceInflation into :estimates separated by ' ' , :tvals separated by ' ' , :probs separated by ' ' , :vifs separated by ' ' from parstat;
+MPRINT(REG):   quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.004898 -0.20724 -0.38002
+SYMBOLGEN:  Macro variable TVALS resolves to 1.160626 -5.68736 -0.8897
+SYMBOLGEN:  Macro variable PROBS resolves to 0.252197 1.04E-6 0.378578
+SYMBOLGEN:  Macro variable VIFS resolves to 0 1.265357 1.265357
+0.004898 -0.20724 -0.38002 and 1.160626 -5.68736 -0.8897 and 0.252197 1.04E-6 0.378578 and 0 1.265357 1.265357
+MPRINT(REG):   proc sql noprint;
+MPRINT(REG):   select cvalue1 ,cvalue2 into :rmse separated by ' ' , :rsq separated by ' ' from fitstat;
+MPRINT(REG):   quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable VAR resolves to SP500_QLG_LAG0                  US_GDP_N_QLG_LAG0
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.004898 -0.20724 -0.38002
+SYMBOLGEN:  Macro variable J resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable VIFS resolves to 0 1.265357 1.265357
+SYMBOLGEN:  Macro variable J resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable VAR resolves to SP500_QLG_LAG0                  US_GDP_N_QLG_LAG0
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.004898 -0.20724 -0.38002
+SYMBOLGEN:  Macro variable J resolves to 3
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable VIFS resolves to 0 1.265357 1.265357
+SYMBOLGEN:  Macro variable J resolves to 3
+SYMBOLGEN:  Macro variable RMSE resolves to 0.01793 -0.00047934 -3741.30684
+SYMBOLGEN:  Macro variable RSQ resolves to 0.5264 0.5044 
+0.01793 -0.00047934 -3741.30684 and 0.5264 0.5044
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable H resolves to 0
+SYMBOLGEN:  Macro variable TVALS resolves to 1.160626 -5.68736 -0.8897
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable H resolves to 0
+SYMBOLGEN:  Macro variable PROBS resolves to 0.252197 1.04E-6 0.378578
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable H resolves to 1
+SYMBOLGEN:  Macro variable TVALS resolves to 1.160626 -5.68736 -0.8897
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable H resolves to 1
+SYMBOLGEN:  Macro variable PROBS resolves to 0.252197 1.04E-6 0.378578
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 3
+SYMBOLGEN:  Macro variable H resolves to 2
+SYMBOLGEN:  Macro variable TVALS resolves to 1.160626 -5.68736 -0.8897
+SYMBOLGEN:  Macro variable I resolves to 3
+SYMBOLGEN:  Macro variable H resolves to 2
+SYMBOLGEN:  Macro variable PROBS resolves to 0.252197 1.04E-6 0.378578
+SYMBOLGEN:  Macro variable I resolves to 3
+MPRINT(REG):   data dat;
+SYMBOLGEN:  Macro variable DEP resolves to QoQ
+MPRINT(REG):   dependent = put("QoQ",$32.);
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.004898 -0.20724 -0.38002
+MPRINT(REG):   intercept_est = input(scan("0.004898 -0.20724 -0.38002",1,' '),best32.);
+MPRINT(REG):   indep1 = put(scan("SP500_QLG_LAG0                  US_GDP_N_QLG_LAG0", 1),$72.);
+MPRINT(REG):   estimate1 = input(scan("0.004898 -0.20724 -0.38002",2,' '),best32.);
+MPRINT(REG):   vif1 = input(scan("0 1.265357 1.265357",2,' '),best32.);
+MPRINT(REG):   indep2 = put(scan("SP500_QLG_LAG0                  US_GDP_N_QLG_LAG0", 2),$72.);
+MPRINT(REG):   estimate2 = input(scan("0.004898 -0.20724 -0.38002",3,' '),best32.);
+MPRINT(REG):   vif2 = input(scan("0 1.265357 1.265357",3,' '),best32.);
+MPRINT(REG):   tval0 = input(scan("1.160626 -5.68736 -0.8897",1,' '),best32.);
+MPRINT(REG):   probt0 = put(scan("0.252197 1.04E-6 0.378578",1,' '),$32.);
+MPRINT(REG):   tval1 = input(scan("1.160626 -5.68736 -0.8897",2,' '),best32.);
+MPRINT(REG):   probt1 = put(scan("0.252197 1.04E-6 0.378578",2,' '),$32.);
+MPRINT(REG):   tval2 = input(scan("1.160626 -5.68736 -0.8897",3,' '),best32.);
+MPRINT(REG):   probt2 = put(scan("0.252197 1.04E-6 0.378578",3,' '),$32.);
+SYMBOLGEN:  Macro variable RMSE resolves to 0.01793 -0.00047934 -3741.30684
+MPRINT(REG):   rmse = input(scan("0.01793 -0.00047934 -3741.30684",1,' '),best32.);
+SYMBOLGEN:  Macro variable RSQ resolves to 0.5264 0.5044 
+MPRINT(REG):   Rsq = input(scan("0.5264 0.5044 ",1,' '),best32.);
+SYMBOLGEN:  Macro variable RSQ resolves to 0.5264 0.5044 
+MPRINT(REG):   AdjRsq = input(scan("0.5264 0.5044 ",2,' '),best32.);
+MPRINT(REG):   run;
+
+NOTE: The data set WORK.DAT has 1 observations and 17 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+MPRINT(REG):   data summary;
+MPRINT(REG):   set summary dat;
+MPRINT(REG):   run;
+
+NOTE: There were 7 observations read from the data set WORK.SUMMARY.
+NOTE: There were 1 observations read from the data set WORK.DAT.
+NOTE: The data set WORK.SUMMARY has 8 observations and 17 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+SYMBOLGEN:  Macro variable A resolves to 2
+SYMBOLGEN:  Macro variable X resolves to 9
+MPRINT(ITER):   data _null_;
+SYMBOLGEN:  Macro variable A resolves to 2
+MPRINT(ITER):   set combinations_2;
+SYMBOLGEN:  Macro variable X resolves to 9
+MPRINT(ITER):   ;
+MPRINT(ITER):   if _n_ = 9 then call symput("comb", str);
+MPRINT(ITER):   run;
+
+NOTE: There were 10 observations read from the data set WORK.COMBINATIONS_2.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+SYMBOLGEN:  Macro variable COMB resolves to SP500_QLG_LAG0                  US_TYLD10Y_QCH_LAG0             
+SYMBOLGEN:  Macro variable VAR resolves to SP500_QLG_LAG0                  US_TYLD10Y_QCH_LAG0
+MPRINT(REG):   ods output FitStatistics = fitstat ParameterEstimates = parstat;
+MPRINT(REG):   ods trace on;
+MPRINT(REG):   proc reg data= data;
+SYMBOLGEN:  Macro variable DEP resolves to QoQ
+SYMBOLGEN:  Macro variable VAR resolves to SP500_QLG_LAG0                  US_TYLD10Y_QCH_LAG0
+MPRINT(REG):   model QoQ = SP500_QLG_LAG0 US_TYLD10Y_QCH_LAG0 / vif stb adjrsq rsquare rmse;
+MPRINT(REG):   run;
+Output Added:
+-------------
+Name:       ParameterEstimates
+Label:      Parameter Estimates
+Path:       Reg.ParameterEstimates
+-------------
+NOTE: The data set WORK.FITSTAT has 3 observations and 8 variables.
+NOTE: The data set WORK.PARSTAT has 3 observations and 10 variables.
+NOTE: PROCEDURE REG used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+MPRINT(REG):   ods trace off;
+MPRINT(REG):   proc sql noprint;
+MPRINT(REG):   select estimate ,tvalue ,probt ,varianceInflation into :estimates separated by ' ' , :tvals separated by ' ' , :probs separated by ' ' , :vifs separated by ' ' from parstat;
+MPRINT(REG):   quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.00 seconds
+      
+
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.002154 -0.22708 0.002761
+SYMBOLGEN:  Macro variable TVALS resolves to 0.78527 -6.22502 0.307017
+SYMBOLGEN:  Macro variable PROBS resolves to 0.436601 1.72E-7 0.760312
+SYMBOLGEN:  Macro variable VIFS resolves to 0 1.247914 1.247914
+0.002154 -0.22708 0.002761 and 0.78527 -6.22502 0.307017 and 0.436601 1.72E-7 0.760312 and 0 1.247914 1.247914
+MPRINT(REG):   proc sql noprint;
+MPRINT(REG):   select cvalue1 ,cvalue2 into :rmse separated by ' ' , :rsq separated by ' ' from fitstat;
+MPRINT(REG):   quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable VAR resolves to SP500_QLG_LAG0                  US_TYLD10Y_QCH_LAG0
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.002154 -0.22708 0.002761
+SYMBOLGEN:  Macro variable J resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable VIFS resolves to 0 1.247914 1.247914
+SYMBOLGEN:  Macro variable J resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable VAR resolves to SP500_QLG_LAG0                  US_TYLD10Y_QCH_LAG0
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.002154 -0.22708 0.002761
+SYMBOLGEN:  Macro variable J resolves to 3
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable VIFS resolves to 0 1.247914 1.247914
+SYMBOLGEN:  Macro variable J resolves to 3
+SYMBOLGEN:  Macro variable RMSE resolves to 0.01808 -0.00047934 -3771.45432
+SYMBOLGEN:  Macro variable RSQ resolves to 0.5187 0.4964 
+0.01808 -0.00047934 -3771.45432 and 0.5187 0.4964
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable H resolves to 0
+SYMBOLGEN:  Macro variable TVALS resolves to 0.78527 -6.22502 0.307017
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable H resolves to 0
+SYMBOLGEN:  Macro variable PROBS resolves to 0.436601 1.72E-7 0.760312
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable H resolves to 1
+SYMBOLGEN:  Macro variable TVALS resolves to 0.78527 -6.22502 0.307017
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable H resolves to 1
+SYMBOLGEN:  Macro variable PROBS resolves to 0.436601 1.72E-7 0.760312
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 3
+SYMBOLGEN:  Macro variable H resolves to 2
+SYMBOLGEN:  Macro variable TVALS resolves to 0.78527 -6.22502 0.307017
+SYMBOLGEN:  Macro variable I resolves to 3
+SYMBOLGEN:  Macro variable H resolves to 2
+SYMBOLGEN:  Macro variable PROBS resolves to 0.436601 1.72E-7 0.760312
+SYMBOLGEN:  Macro variable I resolves to 3
+MPRINT(REG):   data dat;
+SYMBOLGEN:  Macro variable DEP resolves to QoQ
+MPRINT(REG):   dependent = put("QoQ",$32.);
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.002154 -0.22708 0.002761
+MPRINT(REG):   intercept_est = input(scan("0.002154 -0.22708 0.002761",1,' '),best32.);
+MPRINT(REG):   indep1 = put(scan("SP500_QLG_LAG0                  US_TYLD10Y_QCH_LAG0", 1),$72.);
+MPRINT(REG):   estimate1 = input(scan("0.002154 -0.22708 0.002761",2,' '),best32.);
+MPRINT(REG):   vif1 = input(scan("0 1.247914 1.247914",2,' '),best32.);
+MPRINT(REG):   indep2 = put(scan("SP500_QLG_LAG0                  US_TYLD10Y_QCH_LAG0", 2),$72.);
+MPRINT(REG):   estimate2 = input(scan("0.002154 -0.22708 0.002761",3,' '),best32.);
+MPRINT(REG):   vif2 = input(scan("0 1.247914 1.247914",3,' '),best32.);
+MPRINT(REG):   tval0 = input(scan("0.78527 -6.22502 0.307017",1,' '),best32.);
+MPRINT(REG):   probt0 = put(scan("0.436601 1.72E-7 0.760312",1,' '),$32.);
+MPRINT(REG):   tval1 = input(scan("0.78527 -6.22502 0.307017",2,' '),best32.);
+MPRINT(REG):   probt1 = put(scan("0.436601 1.72E-7 0.760312",2,' '),$32.);
+MPRINT(REG):   tval2 = input(scan("0.78527 -6.22502 0.307017",3,' '),best32.);
+MPRINT(REG):   probt2 = put(scan("0.436601 1.72E-7 0.760312",3,' '),$32.);
+SYMBOLGEN:  Macro variable RMSE resolves to 0.01808 -0.00047934 -3771.45432
+MPRINT(REG):   rmse = input(scan("0.01808 -0.00047934 -3771.45432",1,' '),best32.);
+SYMBOLGEN:  Macro variable RSQ resolves to 0.5187 0.4964 
+MPRINT(REG):   Rsq = input(scan("0.5187 0.4964 ",1,' '),best32.);
+SYMBOLGEN:  Macro variable RSQ resolves to 0.5187 0.4964 
+MPRINT(REG):   AdjRsq = input(scan("0.5187 0.4964 ",2,' '),best32.);
+MPRINT(REG):   run;
+
+NOTE: The data set WORK.DAT has 1 observations and 17 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+MPRINT(REG):   data summary;
+MPRINT(REG):   set summary dat;
+MPRINT(REG):   run;
+
+NOTE: There were 8 observations read from the data set WORK.SUMMARY.
+NOTE: There were 1 observations read from the data set WORK.DAT.
+NOTE: The data set WORK.SUMMARY has 9 observations and 17 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.02 seconds
+      cpu time            0.02 seconds
+      
+
+SYMBOLGEN:  Macro variable A resolves to 2
+SYMBOLGEN:  Macro variable X resolves to 10
+MPRINT(ITER):   data _null_;
+SYMBOLGEN:  Macro variable A resolves to 2
+MPRINT(ITER):   set combinations_2;
+SYMBOLGEN:  Macro variable X resolves to 10
+MPRINT(ITER):   ;
+MPRINT(ITER):   if _n_ = 10 then call symput("comb", str);
+MPRINT(ITER):   run;
+
+NOTE: There were 10 observations read from the data set WORK.COMBINATIONS_2.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+SYMBOLGEN:  Macro variable COMB resolves to US_GDP_N_QLG_LAG0               US_TYLD10Y_QCH_LAG0             
+SYMBOLGEN:  Macro variable VAR resolves to US_GDP_N_QLG_LAG0               US_TYLD10Y_QCH_LAG0
+MPRINT(REG):   ods output FitStatistics = fitstat ParameterEstimates = parstat;
+MPRINT(REG):   ods trace on;
+MPRINT(REG):   proc reg data= data;
+SYMBOLGEN:  Macro variable DEP resolves to QoQ
+SYMBOLGEN:  Macro variable VAR resolves to US_GDP_N_QLG_LAG0               US_TYLD10Y_QCH_LAG0
+MPRINT(REG):   model QoQ = US_GDP_N_QLG_LAG0 US_TYLD10Y_QCH_LAG0 / vif stb adjrsq rsquare rmse;
+MPRINT(REG):   run;
+Output Added:
+-------------
+Name:       ParameterEstimates
+Label:      Parameter Estimates
+Path:       Reg.ParameterEstimates
+-------------
+NOTE: The data set WORK.FITSTAT has 3 observations and 8 variables.
+NOTE: The data set WORK.PARSTAT has 3 observations and 10 variables.
+NOTE: PROCEDURE REG used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+MPRINT(REG):   ods trace off;
+MPRINT(REG):   proc sql noprint;
+MPRINT(REG):   select estimate ,tvalue ,probt ,varianceInflation into :estimates separated by ' ' , :tvals separated by ' ' , :probs separated by ' ' , :vifs separated by ' ' from parstat;
+MPRINT(REG):   quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.009553 -1.31691 -0.01566
+SYMBOLGEN:  Macro variable TVALS resolves to 1.764697 -2.60975 -1.47557
+SYMBOLGEN:  Macro variable PROBS resolves to 0.084717 0.012418 0.147344
+SYMBOLGEN:  Macro variable VIFS resolves to 0 1.058884 1.058884
+0.009553 -1.31691 -0.01566 and 1.764697 -2.60975 -1.47557 and 0.084717 0.012418 0.147344 and 0 1.058884 1.058884
+MPRINT(REG):   proc sql noprint;
+MPRINT(REG):   select cvalue1 ,cvalue2 into :rmse separated by ' ' , :rsq separated by ' ' from fitstat;
+MPRINT(REG):   quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable VAR resolves to US_GDP_N_QLG_LAG0               US_TYLD10Y_QCH_LAG0
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.009553 -1.31691 -0.01566
+SYMBOLGEN:  Macro variable J resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable VIFS resolves to 0 1.058884 1.058884
+SYMBOLGEN:  Macro variable J resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable VAR resolves to US_GDP_N_QLG_LAG0               US_TYLD10Y_QCH_LAG0
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.009553 -1.31691 -0.01566
+SYMBOLGEN:  Macro variable J resolves to 3
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable VIFS resolves to 0 1.058884 1.058884
+SYMBOLGEN:  Macro variable J resolves to 3
+SYMBOLGEN:  Macro variable RMSE resolves to 0.02316 -0.00047934 -4831.62628
+SYMBOLGEN:  Macro variable RSQ resolves to 0.2101 0.1734 
+0.02316 -0.00047934 -4831.62628 and 0.2101 0.1734
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable R resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable H resolves to 0
+SYMBOLGEN:  Macro variable TVALS resolves to 1.764697 -2.60975 -1.47557
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable H resolves to 0
+SYMBOLGEN:  Macro variable PROBS resolves to 0.084717 0.012418 0.147344
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable H resolves to 1
+SYMBOLGEN:  Macro variable TVALS resolves to 1.764697 -2.60975 -1.47557
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable H resolves to 1
+SYMBOLGEN:  Macro variable PROBS resolves to 0.084717 0.012418 0.147344
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 3
+SYMBOLGEN:  Macro variable H resolves to 2
+SYMBOLGEN:  Macro variable TVALS resolves to 1.764697 -2.60975 -1.47557
+SYMBOLGEN:  Macro variable I resolves to 3
+SYMBOLGEN:  Macro variable H resolves to 2
+SYMBOLGEN:  Macro variable PROBS resolves to 0.084717 0.012418 0.147344
+SYMBOLGEN:  Macro variable I resolves to 3
+MPRINT(REG):   data dat;
+SYMBOLGEN:  Macro variable DEP resolves to QoQ
+MPRINT(REG):   dependent = put("QoQ",$32.);
+SYMBOLGEN:  Macro variable ESTIMATES resolves to 0.009553 -1.31691 -0.01566
+MPRINT(REG):   intercept_est = input(scan("0.009553 -1.31691 -0.01566",1,' '),best32.);
+MPRINT(REG):   indep1 = put(scan("US_GDP_N_QLG_LAG0               US_TYLD10Y_QCH_LAG0", 1),$72.);
+MPRINT(REG):   estimate1 = input(scan("0.009553 -1.31691 -0.01566",2,' '),best32.);
+MPRINT(REG):   vif1 = input(scan("0 1.058884 1.058884",2,' '),best32.);
+MPRINT(REG):   indep2 = put(scan("US_GDP_N_QLG_LAG0               US_TYLD10Y_QCH_LAG0", 2),$72.);
+MPRINT(REG):   estimate2 = input(scan("0.009553 -1.31691 -0.01566",3,' '),best32.);
+MPRINT(REG):   vif2 = input(scan("0 1.058884 1.058884",3,' '),best32.);
+MPRINT(REG):   tval0 = input(scan("1.764697 -2.60975 -1.47557",1,' '),best32.);
+MPRINT(REG):   probt0 = put(scan("0.084717 0.012418 0.147344",1,' '),$32.);
+MPRINT(REG):   tval1 = input(scan("1.764697 -2.60975 -1.47557",2,' '),best32.);
+MPRINT(REG):   probt1 = put(scan("0.084717 0.012418 0.147344",2,' '),$32.);
+MPRINT(REG):   tval2 = input(scan("1.764697 -2.60975 -1.47557",3,' '),best32.);
+MPRINT(REG):   probt2 = put(scan("0.084717 0.012418 0.147344",3,' '),$32.);
+SYMBOLGEN:  Macro variable RMSE resolves to 0.02316 -0.00047934 -4831.62628
+MPRINT(REG):   rmse = input(scan("0.02316 -0.00047934 -4831.62628",1,' '),best32.);
+SYMBOLGEN:  Macro variable RSQ resolves to 0.2101 0.1734 
+MPRINT(REG):   Rsq = input(scan("0.2101 0.1734 ",1,' '),best32.);
+SYMBOLGEN:  Macro variable RSQ resolves to 0.2101 0.1734 
+MPRINT(REG):   AdjRsq = input(scan("0.2101 0.1734 ",2,' '),best32.);
+MPRINT(REG):   run;
+
+NOTE: The data set WORK.DAT has 1 observations and 17 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+MPRINT(REG):   data summary;
+MPRINT(REG):   set summary dat;
+MPRINT(REG):   run;
+
+NOTE: There were 9 observations read from the data set WORK.SUMMARY.
+NOTE: There were 1 observations read from the data set WORK.DAT.
+NOTE: The data set WORK.SUMMARY has 10 observations and 17 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+MPRINT(ITER):   ;
+SYMBOLGEN:  Macro variable COMB resolves to US_GDP_N_QLG_LAG0               US_TYLD10Y_QCH_LAG0             
+US_GDP_N_QLG_LAG0               US_TYLD10Y_QCH_LAG0

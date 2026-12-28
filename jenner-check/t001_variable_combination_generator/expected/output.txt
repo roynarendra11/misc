@@ -1,0 +1,55 @@
+                                                   The Jenner System               05:33 Monday, December 28, 2026     1
+
+                                                 The CONTENTS Procedure
+
+                         Data Set Name        WORK.DATA              Observations          46
+                         Member Type          DATA                   Variables             23
+                         Engine               PARQUET                Indexes               0
+                         Created              12/28/2026 05:33:25    Observation Length    192
+                         Last Modified        12/28/2026 05:33:25    Deleted Observations  0
+                         Protection                                  Compressed            NO
+                         Data Set Type                               Sorted                NO
+                         Label
+                         Encoding             utf-8  Unicode (UTF-8)
+
+
+                                           Engine/Host Dependent Information
+
+Data Set Page Size  16384
+Max Obs per Page    85
+Filename            /tmp/work/r_f2bd9d061e3f47c187f34449690acbdf/work/76c87979-1c54-4d12-8dfd-db39e6bb7881/data.parquet
+Release Created     1.5.149
+Host Created        LINUX
+Inode Number        12023214
+Access Permission   rw-r--r--
+File Size (bytes)   24066
+
+
+                                      Alphabetic List of Variables and Attributes
+
+                                         #    Variable               Type    Len
+
+                                         2    AASPREAD_QCH_LAG0      Num       8
+                                         3    DJIA_QLG_LAG0          Num       8
+                                         4    DJTS_QLG_LAG0          Num       8
+                                         5    EAFE_QLG_LAG0          Num       8
+                                         6    GL_VIXA_QCH_LAG0       Num       8
+                                         7    IGSPREAD_QCH_LAG0      Num       8
+                                         8    SP500_QLG_LAG0         Num       8
+                                         9    US_BAAYLD_QCH_LAG0     Num       8
+                                        10    US_BABX_QLG_LAG0       Num       8
+                                        11    US_COPF_QLG_LAG0       Num       8
+                                        12    US_GDP_N_QLG_LAG0      Num       8
+                                        13    US_INC_N_QLG_LAG0      Num       8
+                                        14    US_LIBOR1M_QCH_LAG0    Num       8
+                                        15    US_LIBOR1Y_QCH_LAG0    Num       8
+                                        16    US_LIBOR3M_QCH_LAG0    Num       8
+                                        17    US_LIBOR6M_QCH_LAG0    Num       8
+                                        18    US_M2_N_QLG_LAG0       Num       8
+                                        19    US_TYLD10Y_QCH_LAG0    Num       8
+                                        20    US_TYLD1Y_QCH_LAG0     Num       8
+                                        21    US_TYLD3M_QCH_LAG0     Num       8
+                                        22    US_TYLD5Y_QCH_LAG0     Num       8
+                                        23    US_TYLD6M_QCH_LAG0     Num       8
+                                        24    US_VIXMAX_QCH_LAG0     Num       8
+
