@@ -1,0 +1,7 @@
+{
+  "bundle": "t002_regression_over_subsets",
+  "source_file": "Regression over subsets of variables/ModellingScript.sas",
+  "source_blob_sha": "6115eaf73411d4b216f3f1b4f3e92010b6b58b1a",
+  "source_commit": "4575b45da7aafc48e67fac19245a764e1fb4ffdb",
+  "notes": "Macros %combination, %summDat, %reg and %iter run unmodified through %iter(2); Input_data.csv inlined as datalines with QoQ and 5 of its predictors; the trailing manual-run section is not included."
+}

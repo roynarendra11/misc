@@ -1,0 +1,7 @@
+{
+  "bundle": "t001_variable_combination_generator",
+  "source_file": "Regression over subsets of variables/VariableCombinationGenerator.sas",
+  "source_blob_sha": "73b21a13fb43e1f607f4b2695d9e570c1eb7bef6",
+  "source_commit": "4575b45da7aafc48e67fac19245a764e1fb4ffdb",
+  "notes": "Builds all two-variable combinations of the 22 predictors with the %combination macro; Input_data.csv inlined as datalines (46 rows) in place of the PROC IMPORT."
+}

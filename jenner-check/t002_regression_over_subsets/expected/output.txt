@@ -1,0 +1,310 @@
+                                                   The Jenner System               05:33 Monday, December 28, 2026     1
+
+                                                   The REG Procedure
+                                                     Model: MODEL1                                                      
+                                                Dependent Variable: QoQ                                                 
+
+                                         Number of Observations Read        46
+                                         Number of Observations Used        46
+
+                                                 Analysis of Variance                        
+
+                                                      Sum of      Mean
+                          Source                 DF   Squares      Square   F Value    Pr > F
+                          ---------------  --------  --------  ----------  --------  --------
+                          Model                   2   0.01883     0.00942     39.04    <.0001
+                          Error                  43   0.01037  0.00024116                    
+                          Corrected Total        45   0.02920                                
+
+                               Root MSE             0.01553    R-Square            0.6449
+                               Dependent Mean   -0.00047934    Adj R-Sq            0.6284
+                               Coeff Var        -3239.73572
+
+                                                  Parameter Estimates                                      
+
+                                         Parameter    Standard                      Standardized   Variance
+            Variable                DF    Estimate       Error   t Value  Pr > |t|      Estimate  Inflation
+            ----------------  --------  ----------  ----------  --------  --------  ------------  ---------
+            Intercept                1  0.00032813     0.00234      0.14    0.8892             0          0
+            DJIA_QLG_LAG0            1    -0.09606     0.03737     -2.57    0.0137      -0.28739    1.51315
+            GL_VIXA_QCH_LAG0         1     0.00214  0.00039804      5.38    <.0001       0.60095    1.51315
+
+                                                   The Jenner System               05:33 Monday, December 28, 2026     2
+
+                                                   The REG Procedure
+                                                     Model: MODEL1                                                      
+                                                Dependent Variable: QoQ                                                 
+
+                                         Number of Observations Read        46
+                                         Number of Observations Used        46
+
+                                                 Analysis of Variance                        
+
+                                                      Sum of      Mean
+                          Source                 DF   Squares      Square   F Value    Pr > F
+                          ---------------  --------  --------  ----------  --------  --------
+                          Model                   2   0.01659     0.00829     28.28    <.0001
+                          Error                  43   0.01261  0.00029331                    
+                          Corrected Total        45   0.02920                                
+
+                               Root MSE             0.01713    R-Square            0.5681
+                               Dependent Mean   -0.00047934    Adj R-Sq            0.5480
+                               Coeff Var        -3572.86214
+
+                                                  Parameter Estimates                                    
+
+                                         Parameter  Standard                      Standardized   Variance
+               Variable              DF   Estimate     Error   t Value  Pr > |t|      Estimate  Inflation
+               --------------  --------  ---------  --------  --------  --------  ------------  ---------
+               Intercept              1    0.00137   0.00256      0.54    0.5952             0          0
+               DJIA_QLG_LAG0          1    0.29119   0.12999      2.24    0.0303       0.87119   15.05798
+               SP500_QLG_LAG0         1   -0.48192   0.12004     -4.01    0.0002      -1.56127   15.05798
+
+                                                   The Jenner System               05:33 Monday, December 28, 2026     3
+
+                                                   The REG Procedure
+                                                     Model: MODEL1                                                      
+                                                Dependent Variable: QoQ                                                 
+
+                                         Number of Observations Read        46
+                                         Number of Observations Used        46
+
+                                                 Analysis of Variance                        
+
+                                                      Sum of      Mean
+                          Source                 DF   Squares      Square   F Value    Pr > F
+                          ---------------  --------  --------  ----------  --------  --------
+                          Model                   2   0.01245     0.00623     15.99    <.0001
+                          Error                  43   0.01675  0.00038949                    
+                          Corrected Total        45   0.02920                                
+
+                               Root MSE             0.01974    R-Square            0.4264
+                               Dependent Mean   -0.00047934    Adj R-Sq            0.3998
+                               Coeff Var        -4117.24684
+
+                                                  Parameter Estimates                                     
+
+                                          Parameter  Standard                      Standardized   Variance
+             Variable                 DF   Estimate     Error   t Value  Pr > |t|      Estimate  Inflation
+             -----------------  --------  ---------  --------  --------  --------  ------------  ---------
+             Intercept                 1    0.00645   0.00461      1.40    0.1688             0          0
+             DJIA_QLG_LAG0             1   -0.18923   0.04317     -4.38    <.0001      -0.56614    1.25058
+             US_GDP_N_QLG_LAG0         1   -0.57557   0.46730     -1.23    0.2248      -0.15908    1.25058
+
+                                                   The Jenner System               05:33 Monday, December 28, 2026     4
+
+                                                   The REG Procedure
+                                                     Model: MODEL1                                                      
+                                                Dependent Variable: QoQ                                                 
+
+                                         Number of Observations Read        46
+                                         Number of Observations Used        46
+
+                                                 Analysis of Variance                        
+
+                                                      Sum of      Mean
+                          Source                 DF   Squares      Square   F Value    Pr > F
+                          ---------------  --------  --------  ----------  --------  --------
+                          Model                   2   0.01190     0.00595     14.78    <.0001
+                          Error                  43   0.01730  0.00040240                    
+                          Corrected Total        45   0.02920                                
+
+                               Root MSE             0.02006    R-Square            0.4074
+                               Dependent Mean   -0.00047934    Adj R-Sq            0.3799
+                               Coeff Var        -4184.92085
+
+                                                  Parameter Estimates                                      
+
+                                           Parameter  Standard                      Standardized   Variance
+            Variable                   DF   Estimate     Error   t Value  Pr > |t|      Estimate  Inflation
+            -------------------  --------  ---------  --------  --------  --------  ------------  ---------
+            Intercept                   1    0.00191   0.00305      0.62    0.5357             0          0
+            DJIA_QLG_LAG0               1   -0.20781   0.04296     -4.84    <.0001      -0.62173    1.19900
+            US_TYLD10Y_QCH_LAG0         1   -0.00292   0.00978     -0.30    0.7670      -0.03833    1.19900
+
+                                                   The Jenner System               05:33 Monday, December 28, 2026     5
+
+                                                   The REG Procedure
+                                                     Model: MODEL1                                                      
+                                                Dependent Variable: QoQ                                                 
+
+                                         Number of Observations Read        46
+                                         Number of Observations Used        46
+
+                                                 Analysis of Variance                        
+
+                                                      Sum of      Mean
+                          Source                 DF   Squares      Square   F Value    Pr > F
+                          ---------------  --------  --------  ----------  --------  --------
+                          Model                   2   0.01921     0.00961     41.35    <.0001
+                          Error                  43   0.00999  0.00023232                    
+                          Corrected Total        45   0.02920                                
+
+                               Root MSE             0.01524    R-Square            0.6579
+                               Dependent Mean   -0.00047934    Adj R-Sq            0.6420
+                               Coeff Var        -3179.81929
+
+                                                  Parameter Estimates                                      
+
+                                         Parameter    Standard                      Standardized   Variance
+            Variable                DF    Estimate       Error   t Value  Pr > |t|      Estimate  Inflation
+            ----------------  --------  ----------  ----------  --------  --------  ------------  ---------
+            Intercept                1  0.00045560     0.00230      0.20    0.8437             0          0
+            GL_VIXA_QCH_LAG0         1     0.00185  0.00044012      4.20    0.0001       0.51888    1.92034
+            SP500_QLG_LAG0           1    -0.11121     0.03815     -2.91    0.0056      -0.36029    1.92034
+
+                                                   The Jenner System               05:33 Monday, December 28, 2026     6
+
+                                                   The REG Procedure
+                                                     Model: MODEL1                                                      
+                                                Dependent Variable: QoQ                                                 
+
+                                         Number of Observations Read        46
+                                         Number of Observations Used        46
+
+                                                 Analysis of Variance                        
+
+                                                      Sum of      Mean
+                          Source                 DF   Squares      Square   F Value    Pr > F
+                          ---------------  --------  --------  ----------  --------  --------
+                          Model                   2   0.01810     0.00905     35.06    <.0001
+                          Error                  43   0.01110  0.00025814                    
+                          Corrected Total        45   0.02920                                
+
+                               Root MSE             0.01607    R-Square            0.6199
+                               Dependent Mean   -0.00047934    Adj R-Sq            0.6022
+                               Coeff Var        -3351.86937
+
+                                                  Parameter Estimates                                      
+
+                                         Parameter    Standard                      Standardized   Variance
+            Variable                 DF   Estimate       Error   t Value  Pr > |t|      Estimate  Inflation
+            -----------------  --------  ---------  ----------  --------  --------  ------------  ---------
+            Intercept                 1    0.00443     0.00377      1.18    0.2460             0          0
+            GL_VIXA_QCH_LAG0          1    0.00253  0.00035403      7.13    <.0001       0.70916    1.11828
+            US_GDP_N_QLG_LAG0         1   -0.65801     0.35975     -1.83    0.0743      -0.18186    1.11828
+
+                                                   The Jenner System               05:33 Monday, December 28, 2026     7
+
+                                                   The REG Procedure
+                                                     Model: MODEL1                                                      
+                                                Dependent Variable: QoQ                                                 
+
+                                         Number of Observations Read        46
+                                         Number of Observations Used        46
+
+                                                 Analysis of Variance                        
+
+                                                      Sum of      Mean
+                          Source                 DF   Squares      Square   F Value    Pr > F
+                          ---------------  --------  --------  ----------  --------  --------
+                          Model                   2   0.01728     0.00864     31.17    <.0001
+                          Error                  43   0.01192  0.00027722                    
+                          Corrected Total        45   0.02920                                
+
+                               Root MSE             0.01665    R-Square            0.5918
+                               Dependent Mean   -0.00047934    Adj R-Sq            0.5728
+                               Coeff Var        -3473.53910
+
+                                                  Parameter Estimates                                       
+
+                                          Parameter    Standard                      Standardized   Variance
+           Variable                   DF   Estimate       Error   t Value  Pr > |t|      Estimate  Inflation
+           -------------------  --------  ---------  ----------  --------  --------  ------------  ---------
+           Intercept                   1   -0.00104     0.00247     -0.42    0.6761             0          0
+           GL_VIXA_QCH_LAG0            1    0.00269  0.00036785      7.31    <.0001       0.75476    1.12420
+           US_TYLD10Y_QCH_LAG0         1   -0.00310     0.00786     -0.39    0.6952      -0.04075    1.12420
+
+                                                   The Jenner System               05:33 Monday, December 28, 2026     8
+
+                                                   The REG Procedure
+                                                     Model: MODEL1                                                      
+                                                Dependent Variable: QoQ                                                 
+
+                                         Number of Observations Read        46
+                                         Number of Observations Used        46
+
+                                                 Analysis of Variance                        
+
+                                                      Sum of      Mean
+                          Source                 DF   Squares      Square   F Value    Pr > F
+                          ---------------  --------  --------  ----------  --------  --------
+                          Model                   2   0.01537     0.00769     23.90    <.0001
+                          Error                  43   0.01383  0.00032161                    
+                          Corrected Total        45   0.02920                                
+
+                               Root MSE             0.01793    R-Square            0.5264
+                               Dependent Mean   -0.00047934    Adj R-Sq            0.5044
+                               Coeff Var        -3741.30684
+
+                                                  Parameter Estimates                                     
+
+                                          Parameter  Standard                      Standardized   Variance
+             Variable                 DF   Estimate     Error   t Value  Pr > |t|      Estimate  Inflation
+             -----------------  --------  ---------  --------  --------  --------  ------------  ---------
+             Intercept                 1    0.00490   0.00422      1.16    0.2522             0          0
+             SP500_QLG_LAG0            1   -0.20724   0.03644     -5.69    <.0001      -0.67141    1.26536
+             US_GDP_N_QLG_LAG0         1   -0.38002   0.42714     -0.89    0.3786      -0.10503    1.26536
+
+                                                   The Jenner System               05:33 Monday, December 28, 2026     9
+
+                                                   The REG Procedure
+                                                     Model: MODEL1                                                      
+                                                Dependent Variable: QoQ                                                 
+
+                                         Number of Observations Read        46
+                                         Number of Observations Used        46
+
+                                                 Analysis of Variance                        
+
+                                                      Sum of      Mean
+                          Source                 DF   Squares      Square   F Value    Pr > F
+                          ---------------  --------  --------  ----------  --------  --------
+                          Model                   2   0.01515     0.00757     23.17    <.0001
+                          Error                  43   0.01405  0.00032682                    
+                          Corrected Total        45   0.02920                                
+
+                               Root MSE             0.01808    R-Square            0.5187
+                               Dependent Mean   -0.00047934    Adj R-Sq            0.4964
+                               Coeff Var        -3771.45432
+
+                                                  Parameter Estimates                                      
+
+                                           Parameter  Standard                      Standardized   Variance
+            Variable                   DF   Estimate     Error   t Value  Pr > |t|      Estimate  Inflation
+            -------------------  --------  ---------  --------  --------  --------  ------------  ---------
+            Intercept                   1    0.00215   0.00274      0.79    0.4366             0          0
+            SP500_QLG_LAG0              1   -0.22708   0.03648     -6.23    <.0001      -0.73568    1.24791
+            US_TYLD10Y_QCH_LAG0         1    0.00276   0.00899      0.31    0.7603       0.03628    1.24791
+
+                                                   The Jenner System               05:33 Monday, December 28, 2026    10
+
+                                                   The REG Procedure
+                                                     Model: MODEL1                                                      
+                                                Dependent Variable: QoQ                                                 
+
+                                         Number of Observations Read        46
+                                         Number of Observations Used        46
+
+                                                 Analysis of Variance                        
+
+                                                      Sum of      Mean
+                          Source                 DF   Squares      Square   F Value    Pr > F
+                          ---------------  --------  --------  ----------  --------  --------
+                          Model                   2   0.00614     0.00307      5.72    0.0063
+                          Error                  43   0.02306  0.00053638                    
+                          Corrected Total        45   0.02920                                
+
+                               Root MSE             0.02316    R-Square            0.2101
+                               Dependent Mean   -0.00047934    Adj R-Sq            0.1734
+                               Coeff Var        -4831.62628
+
+                                                  Parameter Estimates                                      
+
+                                           Parameter  Standard                      Standardized   Variance
+            Variable                   DF   Estimate     Error   t Value  Pr > |t|      Estimate  Inflation
+            -------------------  --------  ---------  --------  --------  --------  ------------  ---------
+            Intercept                   1    0.00955   0.00541      1.76    0.0847             0          0
+            US_GDP_N_QLG_LAG0           1   -1.31691   0.50461     -2.61    0.0124      -0.36397    1.05888
+            US_TYLD10Y_QCH_LAG0         1   -0.01566   0.01061     -1.48    0.1473      -0.20579    1.05888
+

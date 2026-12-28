@@ -1,0 +1,130 @@
+1          /* cap input rows for the captured run */
+2          options obs=100;
+NOTE: Option OBS changed to 100.
+3
+4
+5          options symbolgen mprint;
+6
+7          /* Input_data.csv inlined so the script runs without the original file path */
+8          data WORK.data;
+9            infile datalines dsd truncover;
+10           input QoQ AASPREAD_QCH_LAG0 DJIA_QLG_LAG0 DJTS_QLG_LAG0 EAFE_QLG_LAG0 GL_VIXA_QCH_LAG0 IGSPREAD_QCH_LAG0 SP500_QLG_LAG0 US_BAAYLD_QCH_LAG0 US_BABX_QLG_LAG0 US_COPF_QLG_LAG0 US_GDP_N_QLG_LAG0 US_INC_N_QLG_LAG0 US_LIBOR1M_QCH_LAG0 US_LIBOR1Y_QCH_LAG0 US_LIBOR3M_QCH_LAG0 US_LIBOR6M_QCH_LAG0 US_M2_N_QLG_LAG0 US_TYLD10Y_QCH_LAG0 US_TYLD1Y_QCH_LAG0 US_TYLD3M_QCH_LAG0 US_TYLD5Y_QCH_LAG0 US_TYLD6M_QCH_LAG0 US_VIXMAX_QCH_LAG0;
+11           datalines;
+58         ;
+59         run;
+
+NOTE: The data set WORK.DATA has 46 observations and 24 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+60
+61         PROC CONTENTS DATA=WORK.data(drop = QoQ) out=var_names(keep = name); RUN;
+NOTE: The data set WORK.VAR_NAMES has 23 observations and 1 variables.
+NOTE: PROCEDURE CONTENTS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+62
+63         data var_names;
+64         set var_names;
+65         s_no = _n_;
+66         run;
+
+NOTE: There were 23 observations read from the data set WORK.VAR_NAMES.
+NOTE: The data set WORK.VAR_NAMES has 23 observations and 2 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+67
+68
+69         %macro combination(n);
+70
+71         	proc sql;
+72         	create table Var_Comb&n. as
+73         	select
+74         	a1_.*
+75
+76         	%do i = 2 %to &n.;
+77         		%put flag1;
+78         		, a&i._.*
+79         	%end;
+80
+81         	from var_names(rename = (name = name1 s_no = s_no1)) as a1_
+82
+83         	%do i = 2 %to &n.;
+84
+85         		%let j = %sysevalf(&i.-1);
+86         		inner join var_names(rename = (name = name&i. s_no = s_no&i.)) as a&i._
+87         		on a&j._.s_no&j. < a&i._.s_no&i.
+88
+89         	%end;
+90         	;
+91         	quit;
+92
+93         	proc sort data = Var_comb&n.
+94         		out = combinations_&n.(drop =
+95
+96         		%do i = 1 %to &n.;
+97         			s_no&i.
+98         		%end;
+99         		); by
+100
+101        		%do i = 1 %to &n.;
+102        			s_no&i.
+103        		%end;
+104        	; run;
+105
+106        %mend;
+107
+108        %combination(2);
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+flag1
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable J resolves to 1
+SYMBOLGEN:  Macro variable J resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+MPRINT(COMBINATION):   proc sql;
+SYMBOLGEN:  Macro variable N resolves to 2
+MPRINT(COMBINATION):   create table Var_Comb2 as select a1_.* , a2_.* from var_names(rename = (name = name1 s_no = s_no1)) as a1_ inner join var_names(rename = (name = name2 s_no = s_no2)) as a2_ on a1_.s_no1 < a2_.s_no2 ;
+MPRINT(COMBINATION):   quit;
+NOTE: The execution of this query involves performing one or more Cartesian product joins that can not be optimized.
+NOTE: Table WORK.VAR_COMB2 created, with 253 rows and 4 columns.
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.02 seconds
+      cpu time            0.02 seconds
+      
+
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable N resolves to 2
+SYMBOLGEN:  Macro variable N resolves to 2
+MPRINT(COMBINATION):   proc sort data = Var_comb2 out = combinations_2(drop = s_no1 s_no2 );
+MPRINT(COMBINATION):   by s_no1 s_no2 ;
+MPRINT(COMBINATION):   run;
+NOTE: There were 100 observations read from the data set WORK.VAR_COMB2.
+NOTE: The data set WORK.COMBINATIONS_2 has 100 observations and 2 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+109

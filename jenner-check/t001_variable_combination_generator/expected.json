@@ -1,0 +1,18 @@
+{
+  "_captured_at": "2026-12-28T05:33:41.321305Z",
+  "_captured_run_id": "r_f2bd9d061e3f47c187f34449690acbdf",
+  "status": "ok",
+  "exit_code": 0,
+  "log_contains": [
+    "NOTE: Table WORK.VAR_COMB2 created, with 253 rows and 4 columns.",
+    "NOTE: PROCEDURE SORT used"
+  ],
+  "log_does_not_contain": [
+    "ERROR:",
+    "[JENNER-ERROR"
+  ],
+  "diagnostics": {
+    "parse_warnings": [],
+    "runtime_warnings": []
+  }
+}
